@@ -6,6 +6,7 @@
 mod agility;
 mod aim_selection;
 mod batch_contexts;
+mod beside;
 mod census;
 mod copyback;
 mod evidence;

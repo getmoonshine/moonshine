@@ -95,9 +95,11 @@ pub(crate) enum Idea {
     ListHalf,
     JoinWake,
     GameHalves,
+    Beside,
+    LongLists,
 }
 
-const IDEAS: usize = 38;
+const IDEAS: usize = 40;
 /// Plain frames and the ideas.
 pub(crate) const MANY: usize = IDEAS + 1;
 const NAMES: [&str; IDEAS + 1] =
@@ -108,7 +110,7 @@ const NAMES: [&str; IDEAS + 1] =
      "materials shaded 2x2", "materials shaded 1x2", "world shaded 2x2", "driver threads in a corner",
      "recordings share lists", "frames at the card's pace", "compute jobs in waves", "light paint on far cars", "simpler models for far cars",
      "second lane", "second lane, the game's waits alone", "second lane, every job, the game's waits alone", "boost all the way", "compute textures without waits", "the sending thread helps translate",
-     "surfaces with free math", "surfaces with joined reads", "surfaces with shaped loops", "surfaces with free math and shaped loops", "descriptors written straight to the card", "descriptor copies as one job", "translators on a half of their own", "sleeping job workers woken at a wait", "the game's jobs on one half, its lists on the other"];
+     "surfaces with free math", "surfaces with joined reads", "surfaces with shaped loops", "surfaces with free math and shaped loops", "descriptors written straight to the card", "descriptor copies as one job", "translators on a half of their own", "sleeping job workers woken at a wait", "the game's jobs on one half, its lists on the other", "work beside the draws", "long lists cut"];
 /// The ideas that cut something out begin after this one.
 const BEFORE_CUTS: usize = Idea::Targets as usize;
 /// And those that freeze something after this one.
@@ -140,6 +142,8 @@ fn listed() -> Option<&'static [Idea]> {
             (crate::list::half_in_turns(), Idea::ListHalf),
             (asked("LARP_JOIN_WAKE_TURNS"), Idea::JoinWake),
             (crate::list::game_halves_in_turns(), Idea::GameHalves),
+            (crate::lane::beside_asked() && asked("LARP_BESIDE_TURNS"), Idea::Beside),
+            (crate::list::long_lists_in_turns(), Idea::LongLists),
             (asked("LARP_GAME_LANE_TURNS"), Idea::Lane),
             (asked("LARP_GAME_LANE_TURNS") || asked("LARP_GAME_LANE_ALL_TURNS"), Idea::LaneFree),
             (asked("LARP_GAME_LANE_ALL_TURNS"), Idea::LaneAll),
@@ -627,7 +631,10 @@ mod tests {
         assert_eq!(BEFORE_FREEZES - BEFORE_CUTS, AIMS.len());
         let sort = |colours, writes_depth| SORTS[sort_of(Aim { colours, writes_depth, pixels: full, square: colours == 0 })];
         assert_eq!([sort(0, Some(true)), sort(6, Some(true)), sort(1, None)], ["shadows", "materials", "full-screen effects"]);
-        assert_eq!(Idea::GameHalves as usize, IDEAS);
+        assert_eq!(Idea::LongLists as usize, IDEAS);
+        assert_eq!(NAMES[Idea::GameHalves as usize], "the game's jobs on one half, its lists on the other");
+        assert_eq!(NAMES[Idea::Beside as usize], "work beside the draws");
+        assert_eq!(NAMES[Idea::LongLists as usize], "long lists cut");
         assert_eq!(NAMES[Idea::ListHalf as usize], "translators on a half of their own");
         assert_eq!(NAMES[Idea::HeapDirect as usize], "descriptors written straight to the card");
         assert_eq!(NAMES[Idea::LooseTextures as usize], "compute textures without waits");

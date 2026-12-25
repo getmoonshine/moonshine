@@ -46,6 +46,16 @@ fn limit_of(asked: Option<&str>) -> u32 {
     }
 }
 
+/// With `LARP_LONG_LISTS_TURNS=1`, in turns with plain frames (`crate::lab`): the draws after which only the few longest lists are cut. The 320 of 4.32
+/// was judged over separate drives. In 4.77 a drive had 204 translations told of (15 ms and more), nearly all of one list of 550 to 1,350 draws, and 31
+/// of 49 long frames waited 8 ms and more for the translators.
+const LONGEST: u32 = 640;
+
+pub(crate) fn in_turns() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| limit() == 0 && std::env::var("LARP_LONG_LISTS_TURNS").is_ok_and(|v| v.trim() == "1"))
+}
+
 static CUTS: AtomicU64 = AtomicU64::new(0);
 /// Lists long enough and not cut: by upload memory, by a barrier or a query, by what was done outside the stream.
 static KEPT_WHOLE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
@@ -54,7 +64,7 @@ static KEPT_WHOLE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 pub(crate) fn frame() {
     const EVERY: u64 = 600;
     static FRAMES: AtomicU64 = AtomicU64::new(0);
-    if limit() == 0 || !(FRAMES.fetch_add(1, Relaxed) + 1).is_multiple_of(EVERY) {
+    if limit() == 0 && !in_turns() || !(FRAMES.fetch_add(1, Relaxed) + 1).is_multiple_of(EVERY) {
         return;
     }
     let of = |n: &AtomicU64| n.swap(0, Relaxed) as f64 / EVERY as f64;
@@ -238,8 +248,10 @@ impl Kept {
     /// Whether the list is to be cut here.
     #[inline]
     fn due(&self) -> bool {
+        // (Few lists come this far, so the turn is looked up for few calls.)
         let limit = limit();
         limit != 0 && self.draws >= limit
+            || self.draws >= LONGEST && in_turns() && crate::lab::on(crate::lab::Idea::LongLists)
     }
 
     /// The calls that set all of it on a list just reset (with the pipeline).

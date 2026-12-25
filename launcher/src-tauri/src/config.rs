@@ -255,7 +255,7 @@ pub(crate) const ENGINE_ADOPTED: &[&str] = &[
     "LARP_GAME_HALVES", "LARP_IDLE_TARGETS", "LARP_CARD_PACE",
 ];
 /// Off until the player turns them on. (`LARP_BOOST` is Home's switch.)
-pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
+pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_BESIDE_TURNS", "LARP_LONG_LISTS_TURNS", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
 pub(crate) const PREPARE_MODES: &[&str] = &["full", "balanced", "fast"];
 pub(crate) const MIN_MEMORY_BUDGET_MB: u64 = 512;
 pub(crate) const MAX_BUDGET_MB: u64 = u64::MAX >> 20;
@@ -292,6 +292,9 @@ pub struct Config {
     /// Moonshine 4.72 turned the weather fix on, once: this game version's weather gets stuck without it.
     #[serde(default, rename = "weatherFixDefaultM472")]
     pub weather_fix_default_m472: bool,
+    /// Public 1.0.3 turned VSync on for the consoles, once: held to 30 on a 60 Hz screen a tear stands in nearly the same place.
+    #[serde(default, rename = "consoleVsyncDefaultP103")]
+    pub console_vsync_default_p103: bool,
     // The active profile lives in launch + settings.ini. Only inactive copies go in profiles.
     #[serde(rename = "activeProfile", alias = "active_profile")]
     pub active_profile: String,
@@ -312,6 +315,7 @@ impl Default for Config {
             launch: LaunchOptions::default(),
             rain_fix_default_v090: true,
             weather_fix_default_m472: true,
+            console_vsync_default_p103: true,
             active_profile: "Default".into(),
             profiles: BTreeMap::new(),
             theme: Theme::default(),
@@ -361,6 +365,22 @@ impl Config {
         }
         for launch in std::iter::once(&mut self.launch).chain(self.profiles.values_mut().map(|p| &mut p.launch)) {
             launch.weather_fix = true;
+        }
+        true
+    }
+
+    /// In the public version only, whose consoles are all held to 30. After this the choice is the player's.
+    pub(crate) fn migrate_console_vsync(&mut self, public: bool) -> bool {
+        if std::mem::replace(&mut self.console_vsync_default_p103, true) {
+            return false;
+        }
+        if public {
+            if crate::edition::console(&self.active_profile) {
+                self.launch.vsync = true;
+            }
+            for (_, profile) in self.profiles.iter_mut().filter(|(name, _)| crate::edition::console(name)) {
+                profile.launch.vsync = true;
+            }
         }
         true
     }
@@ -554,6 +574,7 @@ impl Config {
                 dirty |= config.normalize_memory_budgets();
                 dirty |= config.migrate_rain_fix();
                 dirty |= config.migrate_weather_fix();
+                dirty |= config.migrate_console_vsync(crate::edition::PUBLIC);
                 dirty |= Self::repair_launch_options(&mut config.launch, "active");
                 for (name, profile) in &mut config.profiles {
                     dirty |= Self::repair_launch_options(&mut profile.launch, name);
@@ -971,6 +992,26 @@ mod tests {
         config.launch.weather_fix = false;
         config.save(dir.path()).unwrap();
         assert!(!Config::load(dir.path()).unwrap().launch.weather_fix);
+    }
+
+    #[test]
+    fn vsync_is_turned_on_once_for_the_public_consoles_alone() {
+        let json = r#"{"activeProfile":"Series S","profiles":{"PS5":{},"Mine":{},"PC High":{}}}"#;
+        let read = || serde_json::from_str::<Config>(json).unwrap();
+        let mut config = read();
+        assert!(config.migrate_console_vsync(true));
+        assert!(config.launch.vsync && config.profiles["PS5"].launch.vsync);
+        assert!(!config.profiles["Mine"].launch.vsync && !config.profiles["PC High"].launch.vsync);
+        // Turned off after that it stays off.
+        config.launch.vsync = false;
+        assert!(!config.migrate_console_vsync(true) && !config.launch.vsync);
+        // The own version runs its consoles faster than 30.
+        let mut own = read();
+        assert!(own.migrate_console_vsync(false) && !own.launch.vsync && !own.profiles["PS5"].launch.vsync);
+        // One of the player's own in use: the consoles behind it, and not that one.
+        let mut mine: Config = serde_json::from_str(r#"{"activeProfile":"Mine","profiles":{"Series S":{}}}"#).unwrap();
+        mine.migrate_console_vsync(true);
+        assert!(!mine.launch.vsync && mine.profiles["Series S"].launch.vsync);
     }
 
     #[test]

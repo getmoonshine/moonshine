@@ -111,6 +111,8 @@ struct Asked {
     lane: bool,
     turns: bool,
     trust: bool,
+    /// With more recording threads than the title's five (`larp`'s `beside`).
+    beside: bool,
 }
 
 fn asked() -> &'static Asked {
@@ -118,18 +120,32 @@ fn asked() -> &'static Asked {
     ASKED.get_or_init(|| {
         let set = |key| std::env::var(key).is_ok_and(|v| v.trim() == "1");
         let turns = set("LARP_GAME_LANE_TURNS") || set("LARP_GAME_LANE_ALL_TURNS");
-        let lane = turns || set("LARP_GAME_LANE");
+        let lent_turns = set("LARP_BESIDE_TURNS");
+        let beside = lent_turns || set("LARP_BESIDE");
+        let turns = turns && !beside || lent_turns;
+        let lane = turns || beside || set("LARP_GAME_LANE");
         let on = lane && crate::queues::async_compute();
         if lane && !on {
             tracing::warn!("second lane: asked for, but async compute is off (LARP_ASYNC_COMPUTE, LARP_ONE_QUEUE)");
         }
-        Asked { lane: on, turns, trust: set("LARP_LANE_TRUST") }
+        Asked { lane: on, turns, trust: set("LARP_LANE_TRUST"), beside }
     })
 }
 
 /// Whether the title keeps its five recording threads and its second lane.
 pub fn game_lane_asked() -> bool {
-    asked().lane
+    asked().lane && !asked().beside
+}
+
+/// Whether the title sends some of its compute to that lane with all of our recording threads (`LARP_BESIDE=1`; `LARP_BESIDE_TURNS=1`: in turns
+/// with plain frames), the title's fences alone between the two queues.
+pub fn beside_asked() -> bool {
+    asked().lane && asked().beside
+}
+
+/// Whether the frame the title begins now does.
+pub fn beside_now() -> bool {
+    beside_asked() && state() > 0
 }
 
 /// What the lane does now: 0 nothing, 1 the title's jobs, 2 with fewer waits, 3 and every job.
@@ -138,6 +154,8 @@ fn state() -> usize {
     let a = asked();
     match () {
         () if !a.lane => 0,
+        // (Always with the title's fences alone between the queues: with the layer's waits too it was slower and less even, 4.77.)
+        () if a.beside => if !a.turns || crate::lab::on(Idea::Beside) { 2 } else { 0 },
         () if a.turns => [Idea::Lane, Idea::LaneFree, Idea::LaneAll].iter().position(|&i| crate::lab::on(i)).map_or(0, |i| i + 1),
         () => 1 + usize::from(a.trust),
     }

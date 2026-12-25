@@ -3572,6 +3572,7 @@ static THIN_FUNCTIONS: Table<160> = Table(thin::table(false));
 static NEWER_THIN_FUNCTIONS: Table<160> = Table(thin::table(true));
 
 mod thin;
+pub(crate) use thin::cut::in_turns as long_lists_in_turns;
 pub(crate) use thin::slow::{Part as SlowPart, part as slow_part};
 pub use thin::{
     background_phase_requested, enable_background_phase, enter_recording_task, set_second_half, set_stream_topology,

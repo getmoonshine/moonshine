@@ -138,3 +138,19 @@ test('PC presets fit the card and the screen they are for, and leave taste to th
   await app.pickConsole('own')
   assert.equal(app.state.config.activeProfile, 'Profile 1')
 })
+
+test('The public version makes its consoles with VSync, once, and the own one leaves it alone', async () => {
+  const app = fixture()
+  app.state.boot = { publicVersion: '1.0.3' }
+  app.state.config.launch = {}
+  await app.pickConsole('series-s')
+  assert.equal(app.edits[0][1].launch.vsync, true)
+  await app.pickConsole('own')
+  await app.pickConsole('series-s')
+  assert.ok(!('vsync' in app.edits.at(-1)[1].launch), 'the choice is the player\'s after that')
+  await app.pickConsole('pc-medium')
+  assert.equal(app.edits.at(-1)[1].launch.vsync, false)
+  const own = fixture()
+  await own.pickConsole('series-s')
+  assert.ok(!('vsync' in own.edits[0][1].launch))
+})

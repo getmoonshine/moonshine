@@ -1,11 +1,11 @@
-# Moonshine 4.76
+# Moonshine 4.79
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
 upstream notice are kept. Changed December 2026: launcher, overlay, F10 menu, notices, and the engine rules below.
 
 The public version is what `MAKE INSTALLER.bat` builds (`MOONSHINE_PUBLIC=1`, `launcher/src-tauri/src/edition.rs`): its version is in `MOONSHINE_PUBLIC_VERSION`,
-it has a settings folder of its own (`app.moonshine.public`), no Engine page, and holds every console to 30. Its Update button (`self_update.rs`) reads the address in
+it has a settings folder of its own (`app.moonshine.public`), no Engine page, and holds every console to 30. Since 1.0.3 its consoles start with VSync on, and those made before got it once (`migrate_console_vsync`). Its Update button (`self_update.rs`) reads the address in
 `MOONSHINE_UPDATE_URL`: the newest release on github.com/getmoonshine/moonshine. `MAKE INSTALLER.bat` writes the `moonshine-update.json` that belongs there.
 
 Font: Host Grotesk, SIL Open Font License (`launcher/src/fonts/OFL-*.txt`).
@@ -196,6 +196,15 @@ theirs, and the picture's resolution is not touched. Frame pacing is on with it,
 recording threads (`LARP_SUBRENDER_WORKERS` is ignored: the game keeps its 5). `LARP_LANE_TRUST=1` drops the waits between the two queues that are ours and not
 the game's. `LARP_GAME_LANE_TURNS=1` tries both in turns with plain frames; `LARP_GAME_LANE_ALL_TURNS=1` also tries jobs the game can send there and does not.
 `second lane:` lines count what each did (`crates/larp-gpu/src/lane.rs`, `apps/larp/src/gamecode.rs` `mod lane`). Game version 1.0.2.1 only.
+
+`LARP_BESIDE_TURNS=1` (a test) and `LARP_BESIDE=1` (off by default), both new in 4.77, not proven: the second lane with all of our recording threads. The game has
+twelve places for contexts, and eight threads leave three for the lane; those are lent to whichever job needs one (`apps/larp/src/beside.rs`, from CoinTosser's
+Hustler 2.1, `engine/beside.rs` and `engine/order.rs`, GPL-3.0-or-later). The two queues
+wait for each other only where the game says so. In 4.77 (RTX 5060, two laps, 19 turns) that was 0.16 ms ±0.22 faster, the 1% low 29.2 FPS against 27.5, 2 long
+frames in 19 turns against 20 in 59; with the layer's waits as well it was 0.35 ms ±0.26 slower and the 1% low 23.6, so that way is gone. The water's work (0x4400)
+stays with the draws, as we split that job. `beside the draws:` lines count.
+Tried in 4.77, taken out in 4.78: naming the work of texture changes the game says "anything" of (`LARP_EXACT_WAITS`). It never says that: 0 of some 1,900 a frame.
+`LARP_LONG_LISTS_TURNS=1` (a test, new in 4.78): only lists of 640 draws and more are cut (`LARP_CUT_LISTS`, `list/thin/cut.rs`), in turns with plain frames.
 
 `LARP_DLSS_STABILISE=1` (off by default, new in 4.9, from LarpCity 1.4-rc.3; `strong`: on more of the picture): takes out the fine grain the game's half-size
 ray-traced shadows and reflections leave, which DLSS keeps as detail. Runs between DLSS and the sharpening (`crates/larp-gpu/src/stabilise.rs`).

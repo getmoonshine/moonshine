@@ -32,7 +32,7 @@ mod ring;
 mod stabilise;
 pub use boost::{boost_cars, boost_ease, boost_on};
 pub use lab::{car_models_turn, car_paint_turn, join_wake_turn};
-pub use lane::{Jobs as LaneJobs, game_lane_asked, game_lane_jobs};
+pub use lane::{Jobs as LaneJobs, beside_asked, beside_now, game_lane_asked, game_lane_jobs};
 mod collect;
 mod coarse;
 mod hot;

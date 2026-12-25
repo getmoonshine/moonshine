@@ -4040,6 +4040,65 @@ unsafe fn lpt_eval_phase(phase: usize, base: usize, use_ema: bool, weigh_blocked
     }
 }
 
+/// [`lpt_worker_lock_and_pick`] where second contexts are lent (`crate::beside`). The code around the call has the thread's element of the
+/// title's table of recording threads in r15, and reads the second context there once it has the job.
+#[unsafe(naked)]
+extern "system" fn lpt_pick_beside(mutex: usize) -> usize {
+    core::arch::naked_asm!("mov rdx, r15", "jmp {pick}", pick = sym pick_beside)
+}
+
+extern "system" fn pick_beside(mutex: usize, seat: usize) -> usize {
+    let res = lpt_worker_lock_and_pick(mutex);
+    let base = LPT_BASE.load(Ordering::Relaxed);
+    let ring = crate::beside::Ring { slots: base + 0x9C3_BA30, read: base + 0x9C3_BE4C, count: base + 0x9C3_BE50 };
+    // SAFETY: the title's lock and unlock of this ring (the calls at 0x43c42ac and 0x43c42dc), its ring, locked now, and the calling thread's element.
+    unsafe {
+        let [lock, unlock] = [0x4E9_B640usize, 0x4E9_B630].map(|f| std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(base + f));
+        crate::beside::settle(ring, seat, || _ = lock(mutex), || _ = unlock(mutex));
+    }
+    res
+}
+
+/// Whether `phase` is a part of a split job of ours, whose function is not the title's.
+pub(crate) fn is_part(phase: usize) -> bool {
+    [&PART_A2_PHASE, &PART_B_PHASE, &PART_C_PHASE, &P11_B_PHASE].iter().any(|p| p.addr() == phase)
+}
+
+/// The calling thread's static block of the title's.
+pub(crate) fn title_block() -> usize {
+    // SAFETY: the thread's own pointer.
+    unsafe { read_tls_base() }
+}
+
+/// Lends second contexts to the recording threads, so that some of a frame's dispatches run beside its draws (`crate::beside`). Only once everything
+/// else is in place; the title's switch for it is set last.
+fn install_beside(s: &'static Subrender, base: usize, threads: usize) {
+    if !larp_gpu::beside_asked() {
+        return;
+    }
+    if !CREDIT_HOOKS_READY.load(Ordering::Relaxed) || !BESIDE_PICK.load(Ordering::Relaxed) || larp_loader::title_tls_index().is_none() {
+        tracing::warn!("beside the draws: the order of the recording jobs is not ours, so nothing goes there");
+        return;
+    }
+    // (A split job records with what two threads have. The water's kinds stay with the drawing then.)
+    let split = if P11_SPLIT_INSTALLED.load(Ordering::Relaxed) { 0x4600 } else { 0 };
+    let kinds = s.beside.good_kinds & !split;
+    let a = &s.async_compute;
+    let switch = |last: u8| [&a.old[..a.old.len() - 1], &[last]].concat();
+    // SAFETY: the table is for this exact image, mapped at `base`; bytes are compared and no title code runs yet.
+    let done = unsafe {
+        crate::beside::install(&s.beside, base, threads, kinds)
+            .and_then(|contexts| larp_loader::patch(base + a.rva, &switch(0), &switch(1)).map(|()| contexts).map_err(|e| e.to_string()))
+    };
+    match done {
+        Ok(contexts) => tracing::info!("beside the draws: {contexts} second contexts for {threads} recording threads, kinds of work {kinds:#x} (LARP_BESIDE, LARP_BESIDE_TURNS)"),
+        Err(e) => tracing::warn!("beside the draws: not placed, everything stays with the drawing: {e}"),
+    }
+}
+
+/// [`lpt_pick_beside`] is in place.
+static BESIDE_PICK: AtomicBool = AtomicBool::new(false);
+
 /// Replaces `0x43c42ac: call 0x4e9b640` (`lock(queue_mutex)` in the subrender worker pop loop).
 /// While holding `queue_mutex`, if a heavy phase whose `dep_sem` was still unready at wave start
 /// (e.g. RT BVH `phase=78`, `phase=67/69/76`, `phase=11`) has now become ready (`*dep_sem < 0`),
@@ -6114,7 +6173,9 @@ extern "system" fn lpt_exec_task(task: usize, gctx: usize, async_ctx: usize) -> 
         // The scope in which `waits` skips the task's `Sleep(0)`.
         let _task = SKIP_YIELD_ARMED.load(Ordering::Relaxed).then(larp_hle::modules::waits::RecordingTask::enter);
         let _recording = larp_gpu::list::enter_recording_task();
-        exec(task, gctx, async_ctx)
+        let res = exec(task, gctx, async_ctx);
+        crate::beside::recorded();
+        res
     };
 
     let dt = if t0 != 0 { light_prof_now_us().saturating_sub(t0) } else { 0 };
@@ -6311,8 +6372,13 @@ fn install_lpt_scheduler(blake3_hex: &str, s: &Subrender, base: usize, threads: 
         }
 
         if lpt_wave_ok {
-            match install_sites(base, &[(SITE_POP_LOCK, call(lpt_worker_lock_and_pick as *const () as usize))]) {
-                Ok(()) => CREDIT_HOOKS_READY.store(true, Ordering::Release),
+            let lend = larp_gpu::beside_asked() && threads > BUILT;
+            let pick = if lend { lpt_pick_beside as *const () as usize } else { lpt_worker_lock_and_pick as *const () as usize };
+            match install_sites(base, &[(SITE_POP_LOCK, call(pick))]) {
+                Ok(()) => {
+                    BESIDE_PICK.store(lend, Ordering::Release);
+                    CREDIT_HOOKS_READY.store(true, Ordering::Release);
+                }
                 Err(e) => tracing::warn!("subrender LPT: worker pop-lock hook not placed: {e}"),
             }
         }
@@ -6839,8 +6905,9 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
     match place(s, base, tls, threads) {
         Ok(replayed) => {
             install_lpt_scheduler(blake3_hex, s, base, threads);
+            install_beside(s, base, threads);
             tracing::info!(
-                "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each; async compute off"
+                "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each"
             );
         }
         Err(e) => tracing::warn!("recording threads: {e}; the title keeps its {BUILT}"),

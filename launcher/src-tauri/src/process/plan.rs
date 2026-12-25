@@ -113,6 +113,7 @@ pub(super) fn playtest_command(mut config: Config, kind: Kind, vendor: u32) -> R
     config.launch.rt = "hardware".into();
     config.migrate_rain_fix();
     config.migrate_weather_fix();
+    config.migrate_console_vsync(crate::edition::PUBLIC);
     config.validate()?;
     if kind == Kind::Shaders {
         config.launch.prepare_mode = "full".into();

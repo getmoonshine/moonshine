@@ -111,6 +111,11 @@ function pcStart(edit: GraphicsPreset): GraphicsPreset {
   return { launch: { ...edit.launch, vsync: false, engineOn: on }, settings: { ...edit.settings, frame_rate: 'unlimited' } }
 }
 
+/** Once, as a console is made in the public version, which holds them all to 30: at that rate without VSync a tear stands in nearly the same place. */
+function consoleStart(edit: GraphicsPreset): GraphicsPreset {
+  return state.boot?.publicVersion ? { ...edit, launch: { ...edit.launch, vsync: true } } : edit
+}
+
 const resolutions = () => state.definitions.get('resolution')?.choices ?? []
 
 /** What `id` puts in on this PC. */
@@ -208,5 +213,5 @@ export async function pickConsole(id: string): Promise<void> {
   }
   clearPresetHistory()
   const edit = editOf(id)
-  applyPreset(isPc(id) && !known ? pcStart(edit) : edit, t('Playing as {0}', pick.name))
+  applyPreset(known ? edit : isPc(id) ? pcStart(edit) : consoleStart(edit), t('Playing as {0}', pick.name))
 }
