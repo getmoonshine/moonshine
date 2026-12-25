@@ -1,0 +1,30 @@
+html, body {
+  margin: 0;
+  background: #000;
+}
+
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: var(--bg, #000);
+}
+
+.boot-splash-mark { user-select: none; pointer-events: none; }
+
+.boot-splash.has-intro { background: #000; cursor: default; }
+.boot-splash.has-intro .boot-splash-mark { display: none; }
+.boot-splash-intro { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash-moon { transform: translateY(76px); }
+  .boot-splash.is-playing .splash-moon {
+    transform: none;
+    transition: transform 460ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .boot-splash.is-playing .splash-moon.second { transition-delay: 70ms; transition-duration: 390ms; }
+  .boot-splash.is-leaving { opacity: 0; transition: opacity 180ms ease-out; }
+  .boot-splash.has-intro.is-leaving { transition: opacity 420ms ease-in-out; pointer-events: none; }
+}

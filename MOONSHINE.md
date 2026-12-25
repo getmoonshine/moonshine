@@ -1,0 +1,358 @@
+# Moonshine 4.69
+
+A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
+Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
+upstream notice are kept. Changed December 2026: launcher, overlay, F10 menu, notices, and the engine rules below.
+
+The public version is what `MAKE INSTALLER.bat` builds (`MOONSHINE_PUBLIC=1`, `launcher/src-tauri/src/edition.rs`): its version is in `MOONSHINE_PUBLIC_VERSION`,
+it has a settings folder of its own (`app.moonshine.public`), no Engine page, and holds every console to 30. Its Update button (`self_update.rs`) reads the address in
+`MOONSHINE_UPDATE_URL`: the newest release on github.com/getmoonshine/moonshine. `MAKE INSTALLER.bat` writes the `moonshine-update.json` that belongs there.
+
+Font: Host Grotesk, SIL Open Font License (`launcher/src/fonts/OFL-*.txt`).
+
+## Presets
+
+PC Low, Medium, High and Ultra (`pcEdit` in `launcher/src/consoles.ts`, new in 4.67) are for cards of 6, 8, 12 and 16 GB: upscaling, frames generated 2x
+(not under 7 GB), detail and crowds, at a size that fits the screen. Which fits which card is by the launcher's VRAM estimate. Custom is the player's own profile.
+
+Series S, Series X, PS5 and PS5 Pro (`launcher/src/consoles.ts`) set the whole picture and lock it, in the launcher and in F10 (`LARP_PLAY_AS`).
+The pixels rendered inside and put out are the same on every PC. The card picks DLSS or FSR where the console has no upscaler of the game's own. They are matched to
+what is publicly known about each console, not measured against one. PC is the player's own profile, at any even size from 640x360 to 7680x4320.
+
+## In the game
+
+- **Boot screen:** the system's letter, "Booting Series S", a line about what it is up to (`larp-overlay/src/busy.rs`) and one bar, only while the game itself waits (`LARP_HIDE_PIPELINE_BANNER=1` hides it).
+- **F9:** frame rate and 1% low. Top middle at first; the place can be changed.
+- **F10:** a preset has controls, key bindings, brightness and the counter. PC has every setting. Both can exit the game.
+- **Trees:** every distance of a frame (where models are left out, where stand-ins and flat trees take over, how fine a model is) comes from the
+  game's Object distance. "Tree and vehicle distance" multiplies that one number while they are worked out, so they all go out together; small models
+  keep the detail they had. Past 1x every tree has a flat stand-in (on the lowest tree quality small ones have none). Presets use the console's own, 1x.
+
+## Engine rules
+
+4.54 took the tests that are done with off the Engine page. The engine still reads their variables, for tests by hand. Tried and taken out whole: letting go of
+unused shaders (4.52: two in three were needed again, and making them again hitched) and sending finished lists early (4.53: the card stood dry as long).
+
+All on, unless said otherwise. Each has a switch on the launcher's Engine page (the ones that are settled are on its Permanent tab), or set the variable to `0`.
+
+| Variable | What it does |
+| --- | --- |
+| `LARP_STEADY` | The VRAM margin stops rising once raising it frees nothing, and textures are only packed together near the target |
+| `LARP_SHELF` | Cards under 13 GB, once VRAM is 95% full: streamed geometry no draw has named for a while is backed by RAM at the same card address. At most 256 MB, 512 on 8 GB cards with 24 GB of RAM or more, 384 on cards under 7 GB, half with less than 16 GB of RAM. On a full card a chunk that is drawn again trades places with an idle one; `LARP_SHELF_MB` sets it |
+| `LARP_TIDY` | With `LARP_SHELF`, on cards with a tight budget: streamed geometry in chunks of 512 KB instead of 2 MB, and from 85% of the budget on the emptiest heap's chunks move into the holes of the others, so it can be given back. `heap_holes_mb` and `tidied` in the `shelf:` lines |
+| `LARP_SHARED_CORNERS` | Our copy of the ray traced triangles' positions keeps each corner once and three numbers a triangle, where that is smaller, instead of three corners a triangle. The six programs that read it are compiled with the engine, which writes this layout only if the installed ones are those. `rt_positions_used` in the memory summary. From Prosecco 6.0.0, GPL-3.0 |
+| `LARP_D16_BIAS` | The console's 16-bit depth with stencil is kept in a 24-bit format here, where the same depth bias moved shadows 256 times less. It is scaled to the console's. Found by LARP More Better (v0.8.1), by way of Prosecco 6.0.0, GPL-3.0 |
+| `LARP_STEADY_SYNC` | VSync, no frame generation, a cap that divides the refresh rate: the sync interval stays the same while the adaptive pacer has the pace. Upstream changes it twice, and each change can stall the next presents for 50 to 100 ms |
+| `LARP_ALLOCATOR_RESETS` | Command allocators are released after this many resets (900), and when unused for 600 frames. Upstream keeps them for good on Windows |
+| `LARP_POOL_SQUEEZE` | Cards under 10 GB: the previous scene colour shares pool memory (up to 240 MB). Off if water shows blue or cyan patches |
+| `LARP_RT_COMPACT_PREBUILT` | Compacts the ray-tracing structures rebuilt from the game's own. Upstream keeps it off on RTX 50 after lost devices |
+| `LARP_CLAIM` | Reserves VRAM with Windows for the game |
+| `LARP_RESIDENCY_IDLE_LOW` | Idle textures get the lowest residency priority, so Windows moves them first |
+| `LARP_MEMORY_AHEAD` | The next heaps of textures and buffer copies are made on a thread of their own, while VRAM is under its target. From vodka#5192 (libang18), opt-in there |
+| `LARP_HEAP_PASS_HELPERS` | 64 or more buffer views to remake in one pass (a weapon raised) are shared with 2 to 6 helper threads. From vodka-rdna 1.4.1-pre.4 (VGLALALA) |
+| `LARP_SKIP_AIM_PREFETCH` | The game's extra scene range while aiming is left out. Game build 1.0.2.1 only. From vodka#5190 (Gean Pedro da Silva) |
+| `LARP_SUBMIT_AHEAD` | Queue submissions on their own thread |
+| `LARP_QUEUE_COALESCE` | Merges neighbouring submissions |
+| `LARP_STRIPED_SWEEP` | Descriptor cleanup split over passes |
+| `LARP_UPLOAD_TAILS` | Reuses the end of upload buffers |
+| `LARP_TEXTURE_AT_CACHE` | Per-thread texture lookup cache |
+| `LARP_CBV_SCRATCH_REUSE` | One reused scratch buffer for draw constants |
+
+`LARP_TAP` logs a `tap:` line every 30 seconds: the VRAM in use that nothing in the layer names, how it changed, and what
+may feed it. `LARP_FG_YIELD=1` (off by default) makes frame generation give its memory back while VRAM is over 98% full.
+
+`LARP_STALLS` logs a `stall:` line when a submission waits over 25 ms for the threads that translate lists.
+
+`LARP_SIGHT=1` (with it, off by default since 1.8) logs `sight:` lines: every thread's stack during such a wait, at most 60 times a run, from a minute after the start.
+
+A `hitch:` line (a long frame) now has the heap pass's time, and a second line splits the preparing. `LARP_LOG_HITCH_DETAIL=0` leaves that out.
+
+`LARP_OBJECT_DIRECT=1` (off by default since 1.8: about 20 stalls a minute with it on, near none without) writes buffer
+objects straight into VRAM.
+
+`LARP_CARD_TIMES=1` (off by default, costs some speed) logs the card's time by what ran, the 40 heaviest steps of a frame.
+
+`LARP_TEXTURE_LEAK_FIX` (new in 2.0.1, from PengVIn 0.3.1): textures under 64 KB that ask for 2 MB pages of their own are refused them, so the
+game takes them from its heap and frees them later. Given the pages, it never did. `texture leak:` lines count them.
+
+`LARP_QUEUE_GUARD` (on by default, new in 2.7, `0`: off; not proven): nothing is sent to the graphics queue during a present, against the NVIDIA driver crash at
+`nvwgf2umx.dll+0xb1722c` (driver 621.47). The idea is larp #5673's, there for frame generation. `queue guard:` lines count how often the two met (`crates/larp-gpu/src/queueguard.rs`).
+
+`LARP_STOP_REBUILDS=1` (off by default, new in 2.7): Vodka's `LARP_D3D12_BG_MODE=no-work` as a switch, against the crash at `nvwgf2umx.dll+0xfd8ab9`. Needs Windows' Developer Mode.
+
+`LARP_LAZY_WAITS=1` (off by default, new in 2.0, which crashed with it; mended in 2.0.2, not proven): a wait of the game's for one buffer stops the card only once a job
+touches that buffer, and one stop serves all waits due by then. The rules and the one thing it cannot see are at the top of
+`crates/larp-gpu/src/lazy.rs`. A `lazy waits:` line counts the stops saved.
+
+`LARP_JOBS`, `LARP_JOBS_SIGHT`, `LARP_JOBS_BODY`, `LARP_JOBS_DRAWS`, `LARP_JOBS_REST` (`=1`; all off by default, new in 4.17): jobs of the game's own processor
+work done by faster code with the same results, from PengVIn's Unstable branch (commit 628b3745, GPL-3.0-or-later; `apps/larp/src/jobs`). Each function is compared
+before it is replaced; where it differs the game keeps its own (`keeping the title's own` in the log). `jobs:` lines say how many places each group took. The first group,
+and what is hidden behind what in the second, gave the same bits as the game's own functions on random input. The third mostly fetches ahead of the game's own
+functions. The last two were only compared, not run. Since 4.18 without `lanes` and `waits`, which change the order of the game's own jobs.
+
+`LARP_HELP=1` (off by default, new in 4.16, not proven; `LARP_HELP_TURNS=1`: in turns with plain frames): `larp-submit-ahead` translates queued lists while it
+waits for the translators and all of them are busy. Before, it slept there some 8 ms a frame (`crates/larp-gpu/src/submitahead.rs`).
+
+`LARP_FAST_LIST` (new in 4.20; `0`: never, `1`: again; else once, while there is no `fast-shaders.txt` beside the launcher's settings): the title has its shaders
+compiled twice, for a fast path we refuse and for the fallback we run. The file lists both with their hashes, so that each can be matched with the other, and
+`fast shaders:` in the log names those PengVIn has written by hand (`crates/larp-gpu/src/fastlist.rs`). No picture or speed changes; it adds a little to one load.
+
+`LARP_TEXTURE_HELP` (on, new in 4.28, not proven): textures the sending thread finds unread are read by up to three helpers beside it, and bursts of 12 new
+textures and more are made by helpers too (64 before; `crates/larp-gpu/src/texevents/help.rs`). `texture help:` lines count them, and `stages:` has the textures
+step in four: copies, reads, upkeep, slots. `LARP_CARD_FIRST=1` (off, new in 4.28, not proven): queues of high priority and a high class with the card's
+scheduler (`crates/larp-gpu/src/cardfirst.rs`, after bandaid).
+
+Not taken from larp frontier RC9: Loom's shorter waits between compute jobs (`LARP_LOOSE_TURNS` shows no more than nothing to win here), its range lock and
+vehicle pool guard (the hook `range allocator slot lock and free-node guard` closes that race already).
+
+`LARP_HEAP_DIRECT_TURNS=1` / `LARP_HEAP_DIRECT=1` (off, new in 4.27; one run on an RTX 5060, 30 turns: 0.46 ms ±0.28 a frame, low FPS 17.2 to 20.0; as one job: slower): the title's descriptor heap lies in card memory the processor maps
+and is written in place where that is safe, not by some 1,800 copies a frame that every submission waits behind (LarpCity #5707, vodka-rdna #79;
+`crates/larp-gpu/src/heapfeed/direct.rs`). Needs Resizable BAR and Windows 11 24H2. `LARP_HEAP_SCATTER_TURNS=1` / `LARP_HEAP_SCATTER=1`: the copies as compute jobs.
+`LARP_PROVEN` (on, NVIDIA alone): 18 compute programs written the way that won their race on an RTX 5060, by a tenth to two fifths, with the same results
+(`crates/larp-shader/src/emit/tricks.rs`); since 4.28 five surfaces too. `LARP_PARTS_TURNS=1` races the twelve dearest surfaces likewise. `LARP_CAR_TURNS=1` (4.66, a test) races cars alone: painted plain, and shaped but not painted, so `parts:` lines tell paint from shape. `LARP_DRY_ECHO=1` (off): the console's reverb gives
+the sound itself with its echo, as PengVIn 0.3.1 has it.
+`LARP_FAR_SPARKLE=1` (off by default, new in 4.21, not proven): the flakes in the cars' paint end at a quarter of themselves on far cars; the game fades them by
+its own rule and works them out until a hundredth is left. `LARP_JOIN_READS=1` (the same): memory reads that lie beside each other become one, those too that are
+each held inside their buffer by a check (`crates/larp-shader/src/emit/bitcode/opt/join.rs`). Of 148 programs written both ways each output comes from the same
+reads, 12% fewer of them. `LARP_PARTS_TURNS=1` (a test): both on the four car paint programs, in turns with plain frames, by the card's own clock (`parts:` lines,
+`crates/larp-gpu/src/parts.rs`). 4.20 left parts of that paint out: plain colour saved 1.3 ms, a third of its memory reads 0.5, textures nothing.
+
+Softer lights (new in 4.29, in `shaders/replace/7c649c422f6208e4.pixel.hlsl`): at night, white and the green-white of street lamps are pressed down in the final grade; warm, red and blue lights and the day are as they were. A chosen look, not the console's.
+
+`LARP_ALIAS_SYNC=1` (off, new in 4.30): a texture that takes shared memory into use waits for the work before it (Shiraz 2.1, after dagorhir 03af73832); against flickering shadows.
+
+`LARP_VIEWS_AHEAD` (on unless `0`, new in 4.30): the look half of the heap buffer views pass goes ahead of the frame on a thread of ours (`viewsahead.rs`); what it asks of memory stays in its place. `views ahead:` every 10 s in the log.
+
+`LARP_DRIVE_BENCH=1` (off, new in 4.29): the self-driving test of DropItLikeItsHot 1.5 RC9 (GPL-3.0-or-later; `larp-hle/src/benchfly.rs`): loads the save, noon, two laps of one
+4.7 km loop at 20 m/s. A line a lap in the log (`drive bench: lap`), every frame in `logs/bench/frames.csv`. It moves the player and writes to the game's memory only after checking the build's bytes.
+
+`LARP_RT_COUNTS_ON_CARD` (on unless `0`, new in 4.29): what the ray tracing replacements count lies in card memory, not the PC's (larpcity/larp #2335, as LarpCity Neo
+carries it). At most 0.1 ms on Series S.
+
+Bounced light in halves (raced in 4.30, in since 4.31 with `LARP_PROVEN`): the halves of a console wave go apart in `IrradianceCache_Shade`: 0.32 to 0.27 ms a frame, give or take 0.005.
+
+Tried in 4.64 and 4.65, taken out after: leaves drawn twice, their depth first and then the paint of what is in front. The card stopped
+responding in the first frame of it (RTX 5060, driver 621.47), over draws that take some 0.6 ms a frame.
+
+Tried in 4.63, taken out in 4.64: a job beside the draws, on the compute queue (cost 2.4 ms of its 4.2 there and 2.7 between frames, give or take 0.4: nothing to overlap for), and the shared pictures in one piece in place of tiles (650 MB more, no faster).
+
+`LARP_LOOK=1` (off by default, new in 4.61) changes nothing and logs, twice a minute (`look:` lines, `crates/larp-gpu/src/look.rs`): pictures nothing uses and whether a descriptor still shows them, what the pictures begun anew each frame would take if those never needed at once shared memory, and how many bound pipelines differ from another in fixed state only.
+
+The launcher asks for these unless they are turned off on Engine > Permanent, since 4.32: `LARP_CARD_FIRST`, `LARP_CALM_ROAD`, `LARP_SNAPSHOT_SCATTER`, `LARP_HEAP_DIRECT`, `LARP_DRY_ECHO`, `LARP_LAZY_WAITS`, `LARP_HELP`, `LARP_CARRIERS`, `LARP_LEAVES`. Since 4.35 `LARP_JOBS` too: over the self-driving test 39.9 FPS and 26.0 at the 1% low with it, 38.8 and 25.4 without.
+
+Guided builds (new in 4.37, not proven): `LEARN FROM A DRIVE.bat` builds a core that counts which of its own code runs. After a drive with it `BUILD MOONSHINE.bat` builds the core from those counts (LLVM's profile-guided optimization, as Vodka's own releases are), and so does every later build, from `D:\Moonshine\learn`. Delete that folder for ordinary builds. The log's first line says `kind="learned"`.
+
+Controllers from Vodka 0.9.2, in 4.38 (F10 > Controller and DualSense, on every system): DualSense over USB and Bluetooth with its triggers, haptics, light bar, touchpad and speaker, buttons moved to other actions, and prompts that follow the device last used. By twinsticks, on Chris346logo's dualsense-ps5-parity, with key and mouse drawings by xafters. The F10 key, the window's place and the low-memory reserve stay as they were here.
+
+From Vodka 0.9.2, in 4.37: a readback waits for the shader writes before it.
+
+`LARP_LEAN_COMPUTE=1` (off, new in 4.36, not proven): the same for compute, but for the four programs whose replacements name their promoted views. Only with `LARP_LEAN_DRAWS=1`.
+
+`LARP_LEAN_DRAWS=1` (new in 4.35; asked for by the launcher since 4.36: 41.2 FPS and 28.5 at the 1% low with it, 39.9 and 26.0 without): drawing stages take their table views from the lists alone and no longer from the root as well; compute stays as it is. The binding took some 9 ms of the translators' ~130 ms a frame (4.31's sampler), spread over their threads. The same as `LARP_PROMOTE_TABLE_SRVS=cs`. Changes the shader cache's key.
+
+`LARP_DRAW_FIRST=1` (new in 4.33, off since 4.35, it changed nothing): a translator that is waited for runs at highest priority, and the title's own threads get above normal at most (before only with 12 logical processors and fewer).
+
+`LARP_CUT_LISTS=1` (new in 4.32, off since 4.35, it made the 1% low worse): title lists of 320 draws and more are cut into pieces while the title records them, and each piece is translated by a thread of its own (`list/thin/cut.rs`). A number of 64 and more is the limit.
+
+`LARP_LAZY_WAITS` asks for its views from a memory of its own since 4.32 (it took 7.9 ms of the translators' time a frame).
+
+`LARP_CPU_SAMPLE=1` (off, new in 4.31): DropItLikeItsHot's CPU sampler; with the self-driving test over its second lap, into `logs/bench/cpu-sample-*.txt`.
+
+`LARP_OWN_LIGHTS=1` (off by default, new in 4.26, not proven): 686 programs that light points of bounced light and what reflections hit have each lane walk its own
+lights, not the lights of its whole wave (`crates/larp-shader/src/emit/bitcode/opt/own.rs`); `IrradianceCache_Shade` loses six barriers for every light with it.
+`LARP_OWN_LIGHTS_TURNS=1` races them against the title's own in turns of 24 frames (`own lights:` lines, `crates/larp-gpu/src/ownlights.rs`).
+Also in 4.26: `stall:` lines name the recordings a wait was for; command allocators are not released any more on Windows (it never gave memory back); the zeros behind small
+copies are written in one go where they are still copies (Vodka 0.9.1, `LARP_SNAPSHOT_WIPE=0` turns it off).
+`LARP_BOUNCE_COUNT=1` (off by default, new in 4.22): `bounce:` lines have the lanes the card ran for each step of the bounced light, those that check old light and
+those that work it out again among them (`crates/larp-gpu/src/bounce.rs`).
+
+From Vodka 0.9.1, in 4.22: leaves that fade between detail levels run the title's own program where the handwritten one is on (they were drawn whole);
+`LARP_CALM_ROAD=1` (off by default): the concrete road's normal maps without the upscaler's bias (`shaders/replace/d4f7cbbbf181e452.pixel.hlsl`);
+since 4.25 its fine tiled grit too, the likely rest of the glitter (one drive with the grooves alone: much better, not gone);
+`LARP_SNAPSHOT_SCATTER=1` (off by default): one dispatch for a list's snapshots of constants (`crates/larp-gpu/src/host/fedscatter.rs`).
+New in 4.24: the launcher opens with two moons over water and 3.5 seconds of sound (`launcher/src/intro.ts`; the track is the owner's own choice, not under this licence). Off in Settings, Launcher.
+Mended in 4.23: the build only ever installed the two leaf shaders, so 4.21's five local shadow shaders and 4.22's road shader were compiled and never reached the game.
+Those in `shaders/moonshine-shaders.txt` are installed now, and the files they replace are kept in `shader-replace-vodka`.
+
+From Vodka 0.9.1: the order of texture loading while driving (`LARP_DRIVE_STREAM=0` turns it off), and the fix for dark 8x8 tiles in local shadows (five programs
+in `shaders/replace`).
+
+`LARP_JUDGE=1` (off by default, new in 4.14, a test): the 60 dearest compute programs are written in seven other ways (`crates/larp-shader/src/emit/tricks.rs`)
+and raced on this card. A way with other results is out, and winners are raced again before they are believed. The picture stays the game's. `judge:` lines have
+the results (`crates/larp-gpu/src/judge.rs`). Off while the lab runs. `LARP_CARRIERS_TURNS=1` is `LARP_CARRIERS_TEST=1` under a name the consoles' presets take.
+
+`LARP_LOCK_30=1` (off by default, new in 4.13, which did not hold it; mended in 4.15, not proven): 30 frames a second, evenly, nothing drawn less. `LARP_EVEN_FRAMES=1` (the same; `LARP_STEADY` until 4.22, by mistake the texture rule's name too): frames go out as the
+card finishes them, at no fixed rate (tested once: no steadier). Both turn on frame pacing and `LARP_RUN_AHEAD` (`crates/larp-gpu/src/boost.rs`).
+
+`LARP_LOOSE_TURNS=1` (a test, new in 4.13; `LARP_LOOSE=1`: always, risky): in turns, compute jobs do not wait for the textures of those before them. The picture may flicker. Tested
+once: -0.26 ms ±0.51, nothing. What it saves is the most that work on those waits (some 500 a frame) could.
+
+`LARP_BOOST=1` (off by default, new in 4.12, not proven; the switch on Home): holds `LARP_BOOST_FPS` (Series S 45, the other consoles 30, a PC its own rate).
+While frames come late, small things far away keep down to 75% of their distance and car models down to 60%; both come back once it is calm. Big things keep
+theirs, and the picture's resolution is not touched. Frame pacing is on with it, and Windows' High performance power plan while the game runs
+(`launcher/src-tauri/src/boost.rs`, put back after). `LARP_BOOST_TURNS=1` measures it. `boost:` lines say how often it was needed (`crates/larp-gpu/src/boost.rs`).
+
+`LARP_GAME_LANE=1` (off by default, new in 4.11, not proven): the game's own second lane, compute on a queue beside the draws, which Vodka turns off for more
+recording threads (`LARP_SUBRENDER_WORKERS` is ignored: the game keeps its 5). `LARP_LANE_TRUST=1` drops the waits between the two queues that are ours and not
+the game's. `LARP_GAME_LANE_TURNS=1` tries both in turns with plain frames; `LARP_GAME_LANE_ALL_TURNS=1` also tries jobs the game can send there and does not.
+`second lane:` lines count what each did (`crates/larp-gpu/src/lane.rs`, `apps/larp/src/gamecode.rs` `mod lane`). Game version 1.0.2.1 only.
+
+`LARP_DLSS_STABILISE=1` (off by default, new in 4.9, from LarpCity 1.4-rc.3; `strong`: on more of the picture): takes out the fine grain the game's half-size
+ray-traced shadows and reflections leave, which DLSS keeps as detail. Runs between DLSS and the sharpening (`crates/larp-gpu/src/stabilise.rs`).
+
+`LARP_CAR_MODELS=1` (off by default, new in 4.10, not proven; `LARP_CAR_MODELS_TURNS=1`: in turns with plain frames): a car takes each simpler model of
+its own at 60% of the game's distance (`LARP_CAR_MODELS_NEAR`). Needs `LARP_BIG_SHARP`, which has the place where levels are picked. Game version 1.0.2.1 only.
+
+`LARP_CAR_PAINT=1` (off by default, new in 4.9, not proven; `LARP_CAR_PAINT_TURNS=1`: in turns with plain frames): cars beyond half their own detail
+distance get `vehicleFarAway`, a paint of the game's own that nothing in it asks for, 46% fewer steps than the full one. Cars with a livery keep the game's
+choice. `LARP_CAR_PAINT_NEAR` sets the half. Game version 1.0.2.1 only (`apps/larp/src/gamecode.rs`, `mod paint`).
+
+`LARP_WAVES=1` (off by default, new in 4.8, not proven; `LARP_WAVES_TURNS=1`: in turns of 4 seconds with plain frames, and a `lab:` line says what it
+saves): a compute job that must wait for another is held, with all it was given, and those behind it that wait for nothing go first. The held run
+together behind one stop. The game's own waits say which jobs may trade places. `lazy waits:` counts the jobs held and the waves. Rules in `crates/larp-gpu/src/lazy.rs`.
+
+`LARP_LAB=1` (off by default, new in 1.9.2, a test and not a mode to play with): risky ideas take turns of 4 seconds with plain
+frames, and `lab:` lines say what each saves a frame. (1.9.2's `wild`, no waits before compute, hung the card at once: gone.)
+The ideas are listed at the top of `crates/larp-gpu/src/lab.rs`. The first 60 seconds in the world are plain. With it `joins:` lines count the draws that could be one, and
+`twins:` lines name the game's shaders PengVIn 0.3.1 has versions of (`crates/larp-gpu/src/joins.rs`).
+
+`LARP_CUT=1` (off by default, new in 2.4, in smaller pieces since 2.6; a test, not for play): full-screen effects, see-through draws, other solid draws, draws to small pictures, depth and materials are left out in turns of
+4 seconds between plain ones, and `lab:` lines say how much shorter the frames were (`crates/larp-gpu/src/lab.rs`). In place of `LARP_LAB`'s ideas.
+
+`LARP_FREEZE=1` (off by default, new in 2.5; a test, not for play): in turns, draws colour one pixel only, and compute passes that trace rays, the big ones,
+the small ones and the indirect ones stand still. Only passes that write textures alone are left out; `lab passes:` lines count them and the ones
+that run on, so what a kind costs is at least what is shown. Building the ray tracing structures goes on. In place of `LARP_LAB`'s ideas and `LARP_CUT`'s cuts.
+
+Fixes in the game's own code, new in 3.1 (`apps/larp/src/gamecode.rs`, from PengVIn 0.3.1, larp-more-better, mythical-larp and VIne-xmem): `LARP_GAME_SPIN`,
+`LARP_GAME_MARKS`, `LARP_WORKER_ORDER`, `LARP_STEADY_CULL`, `LARP_LOAD_GUARDS`. On unless `0`; game build 1.0.2.1 only; each compares the game's bytes first.
+`game code:` lines say which are in. New in 4.65 (`apps/larp/src/gamecode/crash.rs`, from PengVIn 0.3.2), seven guards against crashes and hangs of the game's own,
+all off since 4.66, as the game froze for a moment more often with them: `LARP_GUARDS=1`, or one alone: `LARP_GUARD_HITS`, `LARP_GUARD_LOOKUP`, `LARP_GUARD_LEGS`, `LARP_GUARD_CLOTH`, `LARP_GUARD_TASKS`,
+`LARP_GUARD_WORLD_CLEAR`, `LARP_GUARD_CAR_DETAIL`. `constant heap:` lines say how near the game's heap for shader constants comes to its end.
+
+`LARP_BIG_SHARP` (3.7, on unless `0`; game build 1.0.2.1): with `lod_scale` under 1, models with a bounding radius of 1.5 m and up
+(`LARP_BIG_SIZE`) keep the detail they have at 1, and so do the distances at which objects give way to their far stand-ins, except those of
+objects that have none. The vehicle bias below is then not used. `big things:` lines count the models.
+
+`LARP_CLEAR_CARS` (3.5, on unless `0`): with `lod_scale` under 1 and no `vehicle_lod_bias` of your own, the bias is set to
+`1 / lod_scale - 1`, so vehicles keep the distances they have at 1. The game gives a vehicle model its distances as it
+loads, so a change made while playing reaches only the models loaded after it. Logged as `clear cars`.
+
+`LARP_HOT=1` (off by default, new in 3.3): after a minute in the world, a minute of looks at which code uses the processor, saved to one file on this PC
+(`crates/larp-gpu/src/hot.rs`).
+
+`LARP_COLLECT=1` (off by default, new in 3.1): saves the shader programs a run used to one file on this PC (`crates/larp-gpu/src/collect.rs`).
+
+`LARP_LEAVES=1` (off by default, new in 3.7, NVIDIA only): Vodka's two hand-written leaf shaders, retired there for black and red plants, with their
+root constants read as the translation reads them. (Until 4.6 the build did not install them: the switch did nothing.) `tools/shader-check` runs both versions on the same made-up pixels and compares what they write.
+
+Tried in 4.55, taken out in 4.57: cable and tree clusters off the screen ending at their positions (`LARP_CLUSTER_CULL`: a stretch of tree draws took
+0.20 ms instead of 0.06, of cable draws 0.13 instead of 0.09, where draws left alone took the same), and a core to itself for the main thread
+(`LARP_MAIN_CORE`: 1.5 ms a frame slower, give or take 0.8).
+
+`LARP_RUN_AHEAD=1` (off by default, new in 4.7, not proven): the title's presents go into `larp-submit-ahead`'s line as well, so its main thread starts the
+next frame while the last is still being prepared and sent. One present ahead at most, in the world only (`crates/larp-gpu/src/submitahead.rs`).
+
+`card sorts:` lines (new in 4.7, with `LARP_CARD_TIMES` or the profile's twenty seconds) sum the card's time by what the work is for.
+
+`LARP_CARRIERS=1` and `LARP_CARRIERS_TEST=1` (off by default; Vodka's, unmeasured there; the test is new in 3.6): recordings of one submission share a
+host list, all the time or in turns of 4 seconds. `lab:` lines give the milliseconds saved, `carriers a frame:` how many share.
+
+`LARP_STAGES` (on unless `0`, new in 3.8): `stages:` lines say what the thread that hands work to the card did, in milliseconds a frame, and in each
+frame that stands out.
+
+`LARP_SMALL_CONDITIONS` (on unless `0`, new in 3.9): conditions the shader translation would write as long chains of choices are written in an order that
+keeps them short (`crates/larp-shader/src/structure/small.rs`). The answer is the same.
+
+`LARP_CARD_PACE=1` and `LARP_CARD_PACE_TEST=1` (off by default, new in 3.9): the frame pacer lets no frame out sooner after the last than the card
+finishes them while it is behind, all the time or in turns of 4 seconds. `lab:` lines give the time saved and `uneven_ms`, how much one frame's time
+differs from the next. Their low rates no longer count the minute before the test starts.
+
+The launcher turns `LARP_CARD_PACE` on for every profile since 4.54 (Permanent tab). Until 4.49 `LARP_CARD_PACE` did nothing with "Smooth frame pacing" off. Now it brings the pacer with it.
+
+F10 has an Exit tab (3.9): two presses end the game as closing its window does.
+
+In 4.3 it also times the card's steps for twenty seconds of them (the `LARP_CARD_TIMES` lines).
+
+`profile:` lines (new in 4.2, on unless `LARP_PROFILE=0`): where the translators and the submitting thread are, by 18,000 looks at one of them at a time in frames of
+8,000 draws and more. It ends by itself after about a minute of those. Places are `core+rva` for `moonshine_core.pdb`.
+
+`slow recording:` lines (new in 4.29, on with `LARP_STALLS`): a recording that took a translator 15 ms and more is told of by what it was made of, by
+kind of call and by pipeline, from its fifth millisecond on (`crates/larp-gpu/src/list/thin/slow.rs`).
+
+`translators:` lines (new in 3.10, with `LARP_STAGES`) add up every wait for the translators, for plain frames and each idea in turns by itself: how long,
+what share of their time at work the translators really had a processor (`ran_percent`), and what they stood at (`crates/larp-gpu/src/waits.rs`).
+The tests `LARP_CARD_PACE_TEST`, `LARP_HERD_TEST` and `LARP_CARRIERS_TEST` can now be on together: they take turns.
+
+`lod_scale` from the settings file now counts from the start (3.11, with `LARP_BIG_SHARP`): the game put 1 back as its world started, until the setting
+was changed in F10. `big_detail` (3.13, F10 > Tree and vehicle distance, live): big things keep
+their detail that many times as far as at 1.
+
+Home > Play as (3.12, `launcher/src/consoles.ts`): Series S, Series X, PS5 and PS5 Pro, a click each. Each has a settings profile by its name with every
+picture setting at the game's own for that console, 720p inside on Series S and 1440p on the others, and DLSS. My settings goes back to the profile before.
+
+A `hitch:` line is also given for a frame half as long again as the usual one and at least 8 ms over it (3.6, at most 600 a run).
+
+`LARP_HERD` (new in 3.4, on unless `0` since 3.13) and `LARP_HERD_TEST=1` (off by default): the driver's background shader rebuilds run on one or two cores only, all the time or in
+turns (`crates/larp-gpu/src/herd.rs`). `herd:` lines say how much of the processor they take. No Developer Mode needed.
+
+`LARP_COARSE_TEST=1` and `LARP_COARSE=1`: pixel programs run once for a block of pixels. Saved nothing in 3.3 and made roads shimmer; not in the launcher.
+
+`LARP_PAINT=1` (off by default, new in 3.0; a test, not for play): in turns, the materials run a pixel program that reads nothing, run their own with
+samplers that see the smallest copy of each texture alone, or are left out (`crates/larp-gpu/src/plainpaint.rs`). `lab paint:` lines say how many
+draws that reached. In place of the three tests above.
+
+`LARP_COUNTS=1` (off by default, new in 2.9; a test): every few seconds the draws of one frame are counted: triangles made and kept, pixels shaded, by
+kind of draw, by program and by how depth is tested, in `counts:` lines (`crates/larp-gpu/src/counts.rs`). Expect a small hitch each time.
+
+`LARP_TARGETS_ONCE=1` (off by default, new in 2.3, not proven; the lab's idea now): the card is told of render targets once something is drawn to them
+(`crates/larp-gpu/src/once.rs`). `lab stops:` lines count target changes, full waits and texture moves a frame.
+
+`LARP_TRIALS=1` (off by default, new in 2.1, not proven): every 0.3 seconds one compute dispatch is run twice on the same data, timed and compared.
+A rewrite in `shader-trial` is raced against the translation; without one a program is raced against itself. The title's own program always runs last,
+so its result is the one the game keeps. `trial:` lines have the results (`crates/larp-gpu/src/trial.rs`). Off while `LARP_LAB=1`.
+
+`LARP_SMALL_ON_CARD=1` (off by default, new in 1.9.1; tested once: found nothing to move): copies of game buffers under 1 MB that shaders only read
+move from the PC's memory to card memory, at most 24 a frame and only with room. Needs Resizable BAR and `LARP_MEMORY_AHEAD`.
+A `ram:` line every 30 seconds says what draws still read from the PC's memory, with the switch on or off.
+
+`LARP_ASYNC_FREE=1` (off by default, new in 1.9; tested once: no gain): the game's async compute runs beside graphics, and waits only
+for the layer's uploads it may read, not for every one. It keeps the game's own 5 recording threads, as the game sends no
+async compute with more. What a shader picks by a computed index is not seen, so flicker is possible.
+`LARP_ASYNC_TEST=1` turns the fewer waits on and off every 10 seconds and logs an `async test:` line with both frame rates.
+An `async:` line says what compute waited for.
+
+`LARP_HALVES=1` (off by default since 1.6: textures came late) splits CPUs with two equal halves (5900X): a frame's threads
+prefer the first, background work is bound to the other.
+
+`LARP_LIST_HALF_TURNS=1` and `LARP_LIST_HALF=1` (off by default, new in 4.42, not proven): on CPUs with two equal halves (5900X)
+the threads that translate the game's lists stay on the second, in turns with plain frames or always. Nothing else is bound. A `lab:` line has the result.
+The self-driving test flies higher over the place where traffic killed the player, and leaves out of the scores 3 seconds before to 30 after a death.
+
+`LARP_GAME_HALVES` (new in 4.44; the launcher has it on since 4.48: 1.8 ms a frame on a 5900X) and `LARP_GAME_HALVES_TURNS=1` (its test; after Jaxe's `split_l3`): on CPUs with two equal halves
+the game's job workers stay on the first, its recording threads and the translators on the second, in turns with plain frames or always.
+
+`LARP_JOIN_WAKE_TURNS=1` and `LARP_JOIN_WAKE=1` (off by default, new in 4.43, not proven; from Jaxe 2026.12.23.3): as the game's main thread
+begins to wait for jobs while some are queued and workers sleep, the game's own code wakes them, in turns with plain frames or always. `join wake:` lines count it.
+
+`LARP_CLEAN_START` (the launcher's own, new in 4.50, on): before Play starts the game, other programs' idle RAM is moved out of the way, as
+Hoptimode's "Hop now" does (`launcher/src-tauri/src/platform/windows/clean.rs`). (To 4.65 the card was filled for a moment too. That freed next to nothing, and may have fed the
+VRAM Windows' desktop, dwm.exe, never gives back; Home says so once it holds 1.1 GB.) The launcher's log says what it freed. On cards of 8 GB
+the System page can also raise the share of the card Windows lets one program use (`pcsetup/vram.rs`): reviewed, one prompt, undone from the same place.
+
+`LARP_IDLE_TARGETS` (new in 4.47; the launcher has it on since 4.48, after one clean run on Series X): images the card draws into that nothing has used for 10 seconds get Windows' lowest
+residency priority, like idle read-only textures before, so they leave VRAM first. Their contents are kept. What is so marked (600 MB at most) no
+longer counts toward thinning far textures. `idle targets:` lines say how much it is and how often it came back.
+
+No longer on the launcher's page since 4.48, as testing showed no gain (the variables still work): `LARP_LIST_HALF`, `LARP_JOIN_WAKE`, `LARP_TIDE`,
+`LARP_CUT_LISTS`, `LARP_DRAW_FIRST`, `LARP_TARGETS_ONCE`, `LARP_JOIN_READS`, and the "in turns" tests of the first two and of the halves.
+
+`LARP_TIDE=1` (off by default since 1.5: it freed almost nothing in play) lets idle textures and big buffers leave VRAM.
+Its idea comes from LarpMoreBetter 0.8.1's `trim` (after Kelvaroq's card budget work). This one is
+written for this code: it watches the driver's budget each second, and puts a texture back in the layout it left in.
+
+`LARP_SHELF` tests the driver once at the start of a run and stays off if it fails. If the graphics device is ever lost,
+`LARP_RT_COMPACT_PREBUILT` stays off afterwards, and `LARP_SHELF` if geometry had been in RAM in that run. The log says so and names the `moonshine-*.off` file to
+delete to try them again.
+
+The core is `moonshine-core.exe`. NVIDIA's shader heap profile goes by file name, so Windows asks for admin rights once,
+on the first Play. Settings that name an older `vodka.exe` or `larp.exe` beside it move over on their own.

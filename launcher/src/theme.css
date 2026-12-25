@@ -1,0 +1,187 @@
+/* ============================================================================
+ * Moonshine Design Tokens
+ * ----------------------------------------------------------------------------
+ * Edit any block below (or use the in-app Palette Studio) to re-skin the
+ * entire desktop launcher. Every surface, border, ink, control, and status
+ * indicator inherits directly from these 14 tokens.
+ *
+ * Tokens:
+ *   --bg             Primary window canvas
+ *   --bg-elevated    Cards, side rail, top bar, slide-over panels
+ *   --surface        Inputs, buttons, segmented tracks, badges
+ *   --surface-hover  Hover state for interactive surfaces
+ *   --border         Hairline 1px structural dividers
+ *   --border-strong  Emphasized borders, active outlines, focus frames
+ *   --fg             Primary typography & high-emphasis icons
+ *   --fg-muted       Secondary labels, descriptions, metadata
+ *   --fg-subtle      Tertiary captions, placeholders, inactive glyphs
+ *   --accent         Primary interactive fill (Play button, active ticks)
+ *   --accent-fg      Foreground ink on top of --accent
+ *   --ok             Configured / verified readiness indicator
+ *   --warn           Missing / caution / stderr indicator
+ *   --danger         Error / destructive indicator
+ * ============================================================================ */
+
+:root,
+:root[data-theme="ember"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elevated: #0e0e0e;
+  --surface: #1b1b1b;
+  --surface-hover: #292929;
+  --border: #2a2a2a;
+  --border-strong: #646464;
+  --fg: #ffffff;
+  --fg-muted: #b8b8b8;
+  --fg-subtle: #8f8f8f;
+  --accent: #ffffff;
+  --accent-fg: #000000;
+  --ok: #ffffff;
+  --warn: #d0d0d0;
+  --danger: #ff6b5e;
+}
+
+:root[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg: #08090b;
+  --bg-elevated: #0f1114;
+  --surface: #171a1e;
+  --surface-hover: #21252b;
+  --border: #24282e;
+  --border-strong: #4a515b;
+  --fg: #f1f2f0;
+  --fg-muted: #a6acb2;
+  --fg-subtle: #7a8189;
+  --accent: #d9dee2;
+  --accent-fg: #0c0e10;
+  --ok: #8fc3b4;
+  --warn: #d9a566;
+  --danger: #e07b70;
+}
+
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-elevated: #f3f3f3;
+  --surface: #e6e6e6;
+  --surface-hover: #d8d8d8;
+  --border: #d6d6d6;
+  --border-strong: #808080;
+  --fg: #000000;
+  --fg-muted: #444444;
+  --fg-subtle: #636363;
+  --accent: #000000;
+  --accent-fg: #ffffff;
+  --ok: #000000;
+  --warn: #444444;
+  --danger: #b3261e;
+}
+
+:root[data-theme="vice"] {
+  color-scheme: dark;
+  --bg: #130d18;
+  --bg-elevated: #1c1323;
+  --surface: #291c33;
+  --surface-hover: #362644;
+  --border: #38284a;
+  --border-strong: #6b4d86;
+  --fg: #f7f0f7;
+  --fg-muted: #c0aecb;
+  --fg-subtle: #927ea1;
+  --accent: #d7a3f0;
+  --accent-fg: #1b0a26;
+  --ok: #8fd6c4;
+  --warn: #f0ad66;
+  --danger: #f27a8c;
+}
+
+:root[data-theme="ocean"] {
+  color-scheme: dark;
+  --bg: #081120;
+  --bg-elevated: #0e1a2e;
+  --surface: #15263f;
+  --surface-hover: #1d3354;
+  --border: #203655;
+  --border-strong: #41658f;
+  --fg: #edf3fb;
+  --fg-muted: #a3b8d2;
+  --fg-subtle: #7690b0;
+  --accent: #8fc1ff;
+  --accent-fg: #06152b;
+  --ok: #7fdcc6;
+  --warn: #f0b06a;
+  --danger: #ff8078;
+}
+
+:root[data-theme="leonida"] {
+  color-scheme: dark;
+  --bg: #160e08;
+  --bg-elevated: #21150d;
+  --surface: #302016;
+  --surface-hover: #402c1f;
+  --border: #432e20;
+  --border-strong: #7d5a40;
+  --fg: #f9f0e4;
+  --fg-muted: #ccb49b;
+  --fg-subtle: #a08872;
+  --accent: #f0a55a;
+  --accent-fg: #201004;
+  --ok: #a3cf9a;
+  --warn: #f2cc62;
+  --danger: #ee6c84;
+}
+
+/* Earlier palettes still used by saved configurations. */
+:root[data-theme="zinc"] {
+  color-scheme: dark;
+  --bg: #18181b;
+  --bg-elevated: #1f1f23;
+  --surface: #27272c;
+  --surface-hover: #313138;
+  --border: #32323a;
+  --border-strong: #4d4d59;
+  --fg: #f4f4f6;
+  --fg-muted: #a1a1aa;
+  --fg-subtle: #71717a;
+  --accent: #f4f4f6;
+  --accent-fg: #18181b;
+  --ok: #7ea68d;
+  --warn: #c2a46e;
+  --danger: #c67d81;
+}
+
+:root[data-theme="chalk"] {
+  color-scheme: light;
+  --bg: #e6e6e4;
+  --bg-elevated: #f0f0ee;
+  --surface: #dcdcd9;
+  --surface-hover: #d0d0cc;
+  --border: #c4c4c0;
+  --border-strong: #92928d;
+  --fg: #171717;
+  --fg-muted: #4a4a48;
+  --fg-subtle: #72726f;
+  --accent: #1a1a1a;
+  --accent-fg: #f5f5f3;
+  --ok: #386144;
+  --warn: #755318;
+  --danger: #8c3838;
+}
+
+:root[data-theme="ink"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elevated: #080808;
+  --surface: #111111;
+  --surface-hover: #1d1d1d;
+  --border: #2c2c2c;
+  --border-strong: #686868;
+  --fg: #ffffff;
+  --fg-muted: #c2c2c2;
+  --fg-subtle: #808080;
+  --accent: #ffffff;
+  --accent-fg: #000000;
+  --ok: #ffffff;
+  --warn: #b8b8b8;
+  --danger: #ffffff;
+}

@@ -1,0 +1,17 @@
+# The replacement shaders Moonshine changed or added, which its build puts into the installed folder.
+# One a line: hash.stage. The packing step refuses a build when one that differs from Vodka 0.9.0's is not here.
+002e93a6cc2aa355.compute
+07c93bfb77fecebb.compute
+0e64f14fae060d04.compute
+96ccb14ef981fd85.compute
+dbdbf36298727135.compute
+64ea0f3428db6a24.pixel
+6539386abadf88c7.pixel
+d4f7cbbbf181e452.pixel
+7c649c422f6208e4.pixel
+08e50a381bf0a55d.compute
+0fa0a1fcb90a8d21.compute
+381ef16494cc782d.compute
+41d9434155880e8a.compute
+6d7fe7745ab9c6d8.compute
+8e5d070d8d4793ea.compute
