@@ -2,7 +2,9 @@
 // Runs every frame in 23/24 windows (0.207 ms avg / 0.318 ms max).
 //
 // Interface (matches translation 1:1):
-// - b0, space0: UserData (8 dwords): ud[1].x = tab0, ud[1].y = tab1
+// - b0, space0: UserData (8 dwords): ud[1].x = tab0, ud[1].y = tab1; ud[1].w is the host's: 2 bits for each raw
+//   view's shift from bit 0 on, bit 31 while Ray Reconstruction gets the reflections raw (larp-gpu `rr::raw`), and
+//   bit 30 while the light of pixels with few frames behind them is to be smoothed (larp-gpu `grain`)
 // - t252, space1: descriptor table slot lists
 // - t253, space1: per-slot raw buffer view byte shifts
 // - s0, s1, space0: immediate static samplers
@@ -151,6 +153,79 @@ float3 weighted_gather_rgb(float4 w, float4 gR, float4 gG, float4 gB)
         dot(select(pos, gB, 0.0f), w));
 }
 
+// Moonshine: a pixel whose light is the mean of fewer frames than this takes some of its surface's around it.
+static const float CALM_FRAMES = 8.0f;
+// Where from: eight pixels in two rings and four farther out, some on the title's traced half of the checkerboard, some off it.
+static const int2 AROUND[12] = {
+    int2( 2, 1), int2(-1, 2), int2(-2, -1), int2( 1, -2),
+    int2( 3, -3), int2( 3, 3), int2(-3, 3), int2(-3, -3),
+    int2( 5, 0), int2( 0, 5), int2(-5, 0), int2( 0, -5)
+};
+static const float AROUND_WEIGHT[3] = { 0.8f, 0.5f, 0.35f };
+
+// The light of the pixels around as a plane over the tilt of their normals from this pixel's (0, 0): sums of weight,
+// tilt, tilt by tilt, light, light by tilt, and brightness squared.
+struct Tilts
+{
+    float  w;
+    float2 t;
+    float3 tt;
+    float3 y;
+    float3 yu;
+    float3 yv;
+    float  yy;
+};
+
+// (By its bits: the compiler may take it that no number is infinite.)
+bool finite(float3 v)
+{
+    return all((asuint(v) & 0x7f800000u) != 0x7f800000u);
+}
+
+void add(inout Tilts s, float w, float2 t, float3 y)
+{
+    // One pixel that is not a number stays one.
+    if (!finite(y))
+    {
+        return;
+    }
+    float l = dot(y, LUMA_WEIGHTS);
+    s.w  += w;
+    s.t  += w * t;
+    s.tt += w * float3(t.x * t.x, t.y * t.y, t.x * t.y);
+    s.y  += w * y;
+    s.yu += (w * t.x) * y;
+    s.yv += (w * t.y) * y;
+    s.yy += (w * l) * l;
+}
+
+// The plane where the tilt is this pixel's. What a normal map draws follows the tilt and stays; the grain does not, and goes.
+// The more of the differences the tilt leaves unexplained, the flatter the plane: with nothing but grain it is the mean.
+float3 light_here(Tilts s)
+{
+    if (s.w <= 0.0f)
+    {
+        return 0.0f;
+    }
+    float  k = 1.0f / s.w;
+    float2 t = s.t * k;
+    float3 y = s.y * k;
+    float3 c = s.tt * k - float3(t.x * t.x, t.y * t.y, t.x * t.y) + float3(9.99999975e-06f, 9.99999975e-06f, 0.0f);
+    float3 cu = s.yu * k - t.x * y;
+    float3 cv = s.yv * k - t.y * y;
+    float  l  = dot(y, LUMA_WEIGHTS);
+    float  lu = dot(cu, LUMA_WEIGHTS);
+    float  lv = dot(cv, LUMA_WEIGHTS);
+    float  by_tilt = (c.y * lu * lu + c.x * lv * lv - 2.0f * c.z * lu * lv) / (c.x * c.y - c.z * c.z);
+    float  grain = max(0.0f, s.yy * k - l * l - by_tilt);
+    // (A slope as steep as the light is bright, over eight pixels' worth of weight.)
+    c.xy += grain / (8.0f * l * l + 1.00000001e-07f);
+    float  d = 1.0f / (c.x * c.y - c.z * c.z);
+    float3 su = (c.y * cu - c.z * cv) * d;
+    float3 sv = (c.x * cv - c.z * cu) * d;
+    return clamp(y - su * t.x - sv * t.y, 0.0f, 2.0f * y);
+}
+
 [WaveSize(32)]
 [numthreads(8, 4, 1)]
 void main(uint3 dtid : SV_DispatchThreadID)
@@ -271,8 +346,12 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float  blendFactor = 0.0f;
     float  specHistFactor = 1.0f;
     int    effHistCount = 1;
+    int    meanOf = 1;
+    bool   hasHistory = false;
+    float3 histDiff = 0.0f;
     float  negMaxPrevDepth = asfloat(0x80000000u);
     float  prevExp = 0.0f;
+    bool4  prevProbe = true;
 
     bool reprojInBounds = (enableReproj != 0u) &
         (abs(mad(prevUV.x, 2.0f, -1.0f)) < 1.0f) &
@@ -280,7 +359,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
 
     if (reprojInBounds)
     {
-        float4 gPrevDepth = abs(prevDepthTex.GatherRed(s0, gatherUV));
+        float4 gPrevSigned = prevDepthTex.GatherRed(s0, gatherUV);
+        float4 gPrevDepth = abs(gPrevSigned);
+        prevProbe = gPrevSigned < 0.0f;
         float4 gPrevNormX = prevNormTex.GatherRed(s0, gatherUV);
         float4 gPrevNormY = prevNormTex.GatherGreen(s0, gatherUV);
         uint4  gPrevMeta  = asuint(prevMetaTex.GatherRed(s0, gatherUV));
@@ -419,19 +500,113 @@ void main(uint3 dtid : SV_DispatchThreadID)
             effHistCount = min((int)max(1.0f, 16.0f * conf * specHistFactor), histCount);
             int clampedHist = min(select(isMat1Or2, maxHistB, maxHistA), effHistCount);
             blendFactor = 1.0f - (1.0f / (float)clampedHist);
-
-            // Perceptually compressed HDR temporal blend for diffuse GI.
-            float3 prevComp = select(prevDiff > 1.0f, sqrt(prevDiff), prevDiff);
-            float3 curComp  = select(curDiff  > 1.0f, sqrt(curDiff),  curDiff);
-            float3 blended  = lerp(curComp, prevComp, blendFactor);
-            diffOut = select(blended > 1.0f, blended * blended, blended);
+            meanOf = clampedHist;
+            hasHistory = true;
+            histDiff = prevDiff;
         }
+    }
+
+    // 5b. Moonshine: the soft shadow right under things is eight depth samples for every second pixel, another eight each
+    // frame, and the mean of sixteen frames makes it smooth. Where it changes (`halfDepthAoTex`, the title's dilated mask
+    // of that) and near what moves, the title keeps as good as no frames, so that the shadow follows at once: under a
+    // moving car every pixel shows its own eight samples. The title's upscaler blurs that; DLSS and FSR keep it as detail,
+    // a grain. There the light is the mean of pixels around, on the same surface, in place of the frames that are missing.
+    uint  giFlags = asuint(giFlagsTex.Load(int3(pix, 0)).y);
+    bool  hasSpec = ((giFlags >> 2u) & 1u) != 0u;
+    float3 curSpecRaw = 0.0f;
+    if (hasSpec)
+    {
+        curSpecRaw = curSpecTex.Load(int3(pix, 0)).xyz * expCur.x;
+    }
+    float calm = saturate((CALM_FRAMES - (float)meanOf) * (1.0f / 6.0f));
+    const bool smooths = ((ud[1].w >> 30u) & 1u) != 0u;
+    if (smooths)
+    {
+        // A pixel that is not a number would stay one through the frames, and reach the pixels beside it.
+        hasHistory = hasHistory && finite(histDiff);
+    }
+    if (smooths & (surfaceClass == 0u) & ((calm > 0.0f) | !finite(curDiff) | !finite(curSpecRaw)))
+    {
+        // Two directions along the surface.
+        float  side = select(N.z >= 0.0f, 1.0f, -1.0f);
+        float  fa = -1.0f / (side + N.z);
+        float  fb = N.x * N.y * fa;
+        float3 alongU = float3(1.0f + side * N.x * N.x * fa, side * fb, -side * N.x);
+        float3 alongV = float3(fb, side + N.y * N.y * fa, -N.y);
+
+        Tilts diff = (Tilts)0;
+        Tilts spec = (Tilts)0;
+        add(diff, 1.0f, 0.0f, select(curDiff > 1.0f, sqrt(curDiff), curDiff));
+        add(spec, 1.0f, 0.0f, tonemap_fwd(curSpecRaw, 1.0f));
+        float  toPlane = dot(pos, N);
+        float  perDepth = 1.0f / max(9.99999975e-06f, linearZ);
+        [loop]
+        for (uint i = 0u; i < 12u; ++i)
+        {
+            int2 at = int2(pix) + AROUND[i];
+            if (any(at < 0) | any(at > int2(maxCoord)))
+            {
+                continue;
+            }
+            float d = depthTex.Load(int3(at, 0)).x;
+            if (d == 0.0f)
+            {
+                continue;
+            }
+            float2 atUV  = (float2(at) + 0.5f) * screenParams.zw;
+            float2 atNdc = float2(mad(atUV.x, 2.0f, -1.0f), mad(atUV.y, -2.0f, 1.0f));
+            float3 atRay = float3(
+                mad(cam8.z,  atNdc.x, mad(cam8.w,  atNdc.y, cam24.x)),
+                mad(cam24.y, atNdc.x, mad(cam24.z, atNdc.y, cam24.w)),
+                mad(cam40.x, atNdc.x, mad(cam40.y, atNdc.y, cam40.z)));
+            float  atZ  = cam8.x / ((cam8.y + 1.0f) - d);
+            float  off  = (dot(atRay * atZ, N) - toPlane) * perDepth;
+            uint3  a8   = uint3(255.0f * gbufNormTex.Load(int3(at, 0)).xyz);
+            uint   a24  = a8.x | (a8.y << 8u) | (a8.z << 16u);
+            float3 atN  = decode_oct(mad(0.000488400517f, float2(a24 & 4095u, (a24 >> 12u) & 4095u), -1.0f));
+            float  same = saturate(dot(atN, N));
+            same *= same;
+            // (Half of it at 0.6% of the distance off the plane: 6 cm at 10 m.)
+            float  w = AROUND_WEIGHT[i >> 2u] * same * same * exp2(-30000.0f * off * off);
+            if (w > 0.00100000005f)
+            {
+                float2 tilt = float2(dot(atN, alongU), dot(atN, alongV));
+                float3 l = curDiffTex.Load(int3(at, 0)).xyz * expCur.x;
+                add(diff, w, tilt, select(l > 1.0f, sqrt(l), l));
+                if (hasSpec)
+                {
+                    float3 g = curSpecTex.Load(int3(at, 0)).xyz * expCur.x;
+                    // (0: that pixel's reflection is a ray's, not the probes'.)
+                    if (any(g > 0.0f))
+                    {
+                        add(spec, w, tilt, tonemap_fwd(g, 1.0f));
+                    }
+                }
+            }
+        }
+        float3 here = light_here(diff);
+        here = select(here > 1.0f, here * here, here);
+        curDiff = finite(curDiff) ? lerp(curDiff, here, calm) : here;
+        if (hasSpec)
+        {
+            here = light_here(spec);
+            here /= max(1.0f - dot(here, LUMA_WEIGHTS), 0.00100000005f);
+            curSpecRaw = finite(curSpecRaw) ? lerp(curSpecRaw, here, calm) : here;
+        }
+        diffOut = curDiff;
+    }
+
+    if (hasHistory)
+    {
+        // Perceptually compressed HDR temporal blend for diffuse GI.
+        float3 prevComp = select(histDiff > 1.0f, sqrt(histDiff), histDiff);
+        float3 curComp  = select(curDiff  > 1.0f, sqrt(curDiff),  curDiff);
+        float3 blended  = lerp(curComp, prevComp, blendFactor);
+        diffOut = select(blended > 1.0f, blended * blended, blended);
     }
 
     // 6. Store diffuse GI, signed linear depth, octahedral normal, and packed history metadata.
     float3 diffFinal = diffOut * expCur.y;
-    uint giFlags = asuint(giFlagsTex.Load(int3(pix, 0)).y);
-    bool hasSpec  = ((giFlags >> 2u) & 1u) != 0u;
     bool hasTrans = (giFlags & 8u) != 0u;
 
     if (packFlag != 0u)
@@ -484,7 +659,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     // 7. Specular GI temporal accumulation.
     if (hasSpec)
     {
-        float3 curSpec = curSpecTex.Load(int3(pix, 0)).xyz * expCur.x;
+        float3 curSpec = curSpecRaw;
         float3 tmSpec  = tonemap_fwd(curSpec, tonemapScale);
 
         if (blendFactor > 0.0f)
@@ -492,9 +667,28 @@ void main(uint3 dtid : SV_DispatchThreadID)
             float4 gSpecR = prevSpecTex.GatherRed(s1, gatherUV);
             float4 gSpecG = prevSpecTex.GatherGreen(s1, gatherUV);
             float4 gSpecB = prevSpecTex.GatherBlue(s1, gatherUV);
-            float3 prevSpec = weighted_gather_rgb(reprojW, gSpecR, gSpecG, gSpecB) * prevExp;
+            // The sign of the depth before says whose colour the history holds: below 0 the probes', else a ray's. The
+            // console mixes both, and its rays' colours are smooth by then. Raw ones are not: one of them would stay as
+            // a stain. So while the reflections are raw only the probes' are taken; four of them keep their weights, and
+            // with none left it is the current sample. After Darner (GPL-3.0-or-later), which does it always.
+            float4 specW = reprojW;
+            float  specBlend = (blendFactor * specHistFactor) * viewAlign;
+            if ((ud[1].w >> 31u) != 0u)
+            {
+                specW = select(prevProbe, reprojW, 0.0f);
+                float specSum = specW.x + specW.y + specW.z + specW.w;
+                bool  anyProbe = specSum > 0.0f;
+                specW = select(all(prevProbe), specW, specW / select(anyProbe, specSum, 1.0f));
+                specBlend = select(anyProbe, specBlend, 0.0f);
+            }
+            float3 prevSpec = weighted_gather_rgb(specW, gSpecR, gSpecG, gSpecB) * prevExp;
+            if (smooths && !finite(prevSpec))
+            {
+                prevSpec = 0.0f;
+                specBlend = 0.0f;
+            }
             float3 tmPrevSpec = tonemap_fwd(prevSpec, tonemapScale);
-            tmSpec = lerp(tmSpec, tmPrevSpec, (blendFactor * specHistFactor) * viewAlign);
+            tmSpec = lerp(tmSpec, tmPrevSpec, specBlend);
         }
 
         float3 specFinal = tonemap_inv(tmSpec, tonemapScale) * expCur.y;

@@ -165,6 +165,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "「清晰」可在使用升頻時保留精細細節。如果金屬網格或布料閃爍，請選擇「柔和」。「關閉」會較模糊。",
   "16x anisotropic filtering": "16x 非等向性過濾",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "讓以小角度觀看的道路、地面和牆壁保持清晰。「關閉」使用遊戲本身較低的等級。變更後，下次啟動時會重新準備部分著色器。",
+  "Raw reflections": "原始反射",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "反射更清晰、更完整，水面上尤其明顯。會略微降低 FPS。",
   "Full-detail reflections": "全細節反射",
   "Reflections in water and glass look sharper. Costs some FPS.": "水面和玻璃上的反射更清晰。會略微降低 FPS。",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "調低此選項可減少遠處顯示的物體，提高影格率。",

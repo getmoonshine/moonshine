@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "“Keskin”, ölçeklemede ince ayrıntıları korur. Metal ızgaralar veya kumaşlar titreşiyorsa “Yumuşak” seçeneğini kullanın. “Kapalı” daha bulanık görünür.",
   "16x anisotropic filtering": "16x anizotropik filtreleme",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "Dar açıdan görülen yolları, zeminleri ve duvarları keskin tutar. “Kapalı”, oyunun kendi düşük düzeylerini kullanır. Değişiklikten sonra bazı gölgelendiriciler sonraki başlatmada yeniden hazırlanır.",
+  "Raw reflections": "Ham yansımalar",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "Özellikle suda daha keskin ve dolgun yansımalar. Biraz FPS düşürür.",
   "Full-detail reflections": "Tam ayrıntılı yansımalar",
   "Reflections in water and glass look sharper. Costs some FPS.": "Su ve cam üzerindeki yansımalar daha keskin görünür. Biraz FPS düşürür.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "Uzaktaki nesnelerin sayısını azaltıp FPS'yi artırmak için bu değeri düşürün.",

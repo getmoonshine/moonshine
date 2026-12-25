@@ -62,6 +62,30 @@ fn edit(desktop: &Path, exe: &Path, remove: bool) -> Result<Outcome> {
         exe.is_absolute() && exe.is_file(),
         "Could not locate the launcher."
     );
+    #[cfg(windows)]
+    let had_former = remove_former(desktop, exe);
+    #[cfg(not(windows))]
+    let had_former = false;
+    match edit_named(desktop, exe, remove)? {
+        Outcome::Absent if had_former => Ok(Outcome::Removed),
+        outcome => Ok(outcome),
+    }
+}
+
+/// Takes away the shortcuts this installation made under Vodka's names. One that starts another program stays.
+#[cfg(windows)]
+fn remove_former(desktop: &Path, exe: &Path) -> bool {
+    let mut had = false;
+    for name in platform::FORMER {
+        let path = desktop.join(name);
+        if let Ok(Some((Entry::QuickPlay, original))) = inspect(&path, exe) {
+            had |= remove_checked(&path, exe, original, || {}).is_ok();
+        }
+    }
+    had
+}
+
+fn edit_named(desktop: &Path, exe: &Path, remove: bool) -> Result<Outcome> {
     let primary = desktop.join(platform::NAME);
     // Never rebuild an existing launcher link. Even a stock looking .lnk can
     // contain user metadata that IShellLink cannot reproduce.
@@ -158,6 +182,27 @@ mod tests {
         assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Removed);
         assert!(!path.exists());
         assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Absent);
+    }
+
+    /// Vodka's launcher on the same desktop, under the names ours had too.
+    #[cfg(windows)]
+    #[test]
+    fn vodkas_own_shortcut_stays_and_ours_under_its_name_goes() {
+        let (desktop, exe) = fixture();
+        let dir = desktop.path();
+        let vodkas = dir.join("vodka-launcher.exe");
+        fs::write(&vodkas, b"vodka").unwrap();
+        let [taken, ours] = platform::FORMER.map(|name| dir.join(name));
+        platform::write(&taken, &vodkas, Entry::QuickPlay).unwrap();
+        platform::write(&ours, &exe, Entry::QuickPlay).unwrap();
+        let before = fs::read(&taken).unwrap();
+        assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Created);
+        assert!(dir.join(platform::NAME).is_file() && !ours.exists());
+        platform::write(&ours, &exe, Entry::QuickPlay).unwrap();
+        fs::remove_file(dir.join(platform::NAME)).unwrap();
+        assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Removed);
+        assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Absent);
+        assert_eq!(fs::read(&taken).unwrap(), before);
     }
 
     #[cfg(windows)]

@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "„Scharf“ erhält beim Upscaling feine Details. Wähle „Weich“, wenn Metallgitter oder Stoffe flimmern. „Aus“ wirkt unschärfer.",
   "16x anisotropic filtering": "16x anisotrope Filterung",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "Hält Straßen, Böden und Wände bei flachem Blickwinkel scharf. „Aus“ nutzt die niedrigeren Stufen des Spiels. Nach einer Änderung werden beim nächsten Start einige Shader neu vorbereitet.",
+  "Raw reflections": "Rohe Reflexionen",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "Schärfere, vollständigere Reflexionen, vor allem auf Wasser. Kostet etwas FPS.",
   "Full-detail reflections": "Reflexionen mit vollen Details",
   "Reflections in water and glass look sharper. Costs some FPS.": "Spiegelungen in Wasser und Glas wirken schärfer. Kostet etwas FPS.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "Senke diesen Wert, um in der Ferne weniger Objekte anzuzeigen und die FPS zu erhöhen.",

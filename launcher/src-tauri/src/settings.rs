@@ -37,8 +37,9 @@ pub(crate) fn all() -> impl Iterator<Item = &'static title::Setting> {
 
 fn default_detail(def: &title::Setting) -> Option<&'static str> {
     match def.key {
-        "panel_position" => Some("top-left"),
+        "panel_position" => Some("top-center"),
         "overlay_opacity" => Some("80%"),
+        "panel_show" => Some("off"),
         _ => def.target.layer_default(),
     }
 }

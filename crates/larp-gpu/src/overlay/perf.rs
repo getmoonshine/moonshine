@@ -33,12 +33,26 @@ fn toggles() -> u32 {
     if t != UNREAD {
         return t;
     }
-    let start = match std::env::var("LARP_PERF_OVERLAY").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
-        "" | "0" | "off" => Size::Off,
-        _ => Size::Simple,
-    };
+    let start = if shown_at_start() { Size::Simple } else { Size::Off };
     let _ = TOGGLES.compare_exchange(UNREAD, start as u32, Ordering::AcqRel, Ordering::Acquire);
     TOGGLES.load(Ordering::Acquire)
+}
+
+/// What `LARP_PERF_OVERLAY` says of a start for which nothing is chosen.
+pub fn shown_at_start() -> bool {
+    let says = std::env::var("LARP_PERF_OVERLAY").unwrap_or_default();
+    !matches!(says.trim().to_ascii_lowercase().as_str(), "" | "0" | "off")
+}
+
+pub fn shown() -> bool {
+    panel_open()
+}
+
+/// Shows or hides the counter, whichever it is not yet.
+pub fn show(on: bool) {
+    if on != panel_open() {
+        toggle();
+    }
 }
 
 /// Whether the panel shows .

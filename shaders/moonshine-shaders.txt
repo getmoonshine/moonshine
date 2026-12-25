@@ -15,3 +15,11 @@ d4f7cbbbf181e452.pixel
 41d9434155880e8a.compute
 6d7fe7745ab9c6d8.compute
 8e5d070d8d4793ea.compute
+2dc364df5d3278b8.compute
+34fb51b8a0312e82.compute
+4e816e1ef600ddcf.compute
+6871d6e4b3ac9a10.compute
+6f225b641c5b0708.compute
+940c2635dc1312f4.compute
+e4a9f58e3acfcf7b.compute
+f0c91b4d2578f5bf.compute

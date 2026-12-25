@@ -160,6 +160,8 @@ pub mod rootsize;
 mod renderopt;
 mod rt;
 mod sampler;
+pub mod screen_effects;
+pub mod grain;
 pub use sampler::{
     ask_aniso16, ask_texture_sharpness, parse_texture_sharpness, sampler_options, with_asked_samplers,
 };
@@ -184,6 +186,7 @@ mod texture;
 mod titleviews;
 mod planes;
 mod stall;
+pub use stall::notices_from;
 #[cfg(feature = "diagnostics")]
 pub use stall::ticks;
 pub mod streamed;

@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "يحافظ «حاد» على التفاصيل الدقيقة عند رفع الدقة. اختر «ناعم» إذا ظهر وميض على الشبكات المعدنية أو الأقمشة. يبدو «معطّل» أكثر ضبابية.",
   "16x anisotropic filtering": "ترشيح متباين الخواص 16x",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "يحافظ على وضوح الطرق والأرضيات والجدران عند النظر إليها بزاوية مائلة. يستخدم «معطّل» مستويات اللعبة نفسها، وهي أقل. بعد التغيير، يُعاد تحضير بعض المظللات عند التشغيل التالي.",
+  "Raw reflections": "انعكاسات خام",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "انعكاسات أكثر حدة وامتلاءً، خصوصًا على الماء. تخفض معدل الإطارات قليلًا.",
   "Full-detail reflections": "انعكاسات بكامل التفاصيل",
   "Reflections in water and glass look sharper. Costs some FPS.": "تبدو الانعكاسات في الماء والزجاج أكثر حدة. تخفض معدل الإطارات قليلًا.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "اخفض هذه القيمة لعرض عدد أقل من الأجسام البعيدة ورفع معدل الإطارات.",

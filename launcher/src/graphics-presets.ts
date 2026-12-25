@@ -254,6 +254,20 @@ export function applyGraphicsPreset(id: string): void {
   if (preset) applyWithUndo(preset, t(preset.label), id)
 }
 
+/** What the game lays over its own picture, for {@link toggleClearPicture}. In no preset. */
+export const pictureFilters = ['dark_edges', 'screen_overlay', 'vignette', 'aim_vignette', 'lens_flare', 'depth_of_field']
+
+export const clearPicture = (): boolean => pictureFilters.every(key => settingValue(key) === 'off')
+
+/** All of them off, or back as the game has them. */
+export function toggleClearPicture(): void {
+  if (!state.settingsLoaded || state.editingProfile) return
+  const to = clearPicture() ? 'default' : 'off'
+  if (state.config.activeProfile === 'Default') forkDefaultProfile()
+  void applyPresetSettings(Object.fromEntries(pictureFilters.map(key => [key, to])), t('Clear picture'))
+  views.refreshSettingsViewPreservingFocus()
+}
+
 export function undoGraphicsPreset(): void {
   const entry = presetHistory()
   if (!entry?.undo || state.editingProfile) return

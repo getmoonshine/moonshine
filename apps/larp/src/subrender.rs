@@ -76,6 +76,11 @@ struct Live {
 
 static LIVE: OnceLock<Live> = OnceLock::new();
 
+/// Where the title marks which groups of its constants changed, a word for each slot: where the arrays went, or in the title at `base` if they stayed.
+pub(crate) fn marks_of_constants(s: &Subrender, base: usize) -> usize {
+    LIVE.get().map_or(base + s.tables[s.dirty_words].rva, |live| live.homes[s.dirty_words])
+}
+
 /// The element of an added thread (its number among the added ones, its
 /// index byte) in an array addressed by `by`.
 fn element(by: By, k: usize, index: u8) -> usize {

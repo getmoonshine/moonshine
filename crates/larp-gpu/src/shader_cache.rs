@@ -483,7 +483,8 @@ fn basis(state: &BuildState, table: Option<&Manifest>, container: &[u8], variant
     let Some(profile) = state.profile else {
         return KeyBasis::Source;
     };
-    if !state.ready || strips.any() {
+    // (The table has each program as it is without the raw reflections' rules.)
+    if !state.ready || strips.any() || emit::raw_reflected(container) {
         return KeyBasis::Source;
     }
     let covered = match variant {
@@ -600,10 +601,9 @@ fn translation(container: &[u8], variant: Variant) -> Result<HostShader, String>
 }
 
 /// Whether each screen effect is kept, as the settings asked ([`ask_depth_of_field`],
-/// [`ask_vignette`], [`ask_dark_edges`], [`ask_heat_haze`]); kept unless asked otherwise.
+/// [`ask_vignette`], [`ask_heat_haze`]); kept unless asked otherwise.
 static KEEP_DEPTH_OF_FIELD: AtomicBool = AtomicBool::new(true);
 static KEEP_VIGNETTE: AtomicBool = AtomicBool::new(true);
-static KEEP_DARK_EDGES: AtomicBool = AtomicBool::new(true);
 static KEEP_HEAT_HAZE: AtomicBool = AtomicBool::new(true);
 
 /// The screen effects left out, as they were asked at the first translation ([`postfx_asked`]).
@@ -621,13 +621,6 @@ pub fn ask_depth_of_field(kept: bool) {
 /// `vignette` row, `LARP_VIGNETTE`); as [`ask_depth_of_field`].
 pub fn ask_vignette(kept: bool) {
     ask(&KEEP_VIGNETTE, kept, "vignette", |s| s.vignette);
-}
-
-/// Keeps the screen gradient behind the dark screen edges (`kept`) or leaves it out of the
-/// composite and of the local-exposure grid together (the `F10` `dark_edges` row,
-/// `LARP_DARK_EDGES`); as [`ask_depth_of_field`].
-pub fn ask_dark_edges(kept: bool) {
-    ask(&KEEP_DARK_EDGES, kept, "dark_edges", |s| s.gradient);
 }
 
 /// Keeps the heat-haze shimmer distortion (`kept`) or takes the built-in zero-heat-haze skip
@@ -650,11 +643,12 @@ fn ask(keep: &AtomicBool, kept: bool, row: &str, left_out: fn(Strips) -> bool) {
     }
 }
 
-/// The strips for the screen effects kept or not.
-fn strips_of(depth_of_field: bool, vignette: bool, dark_edges: bool, heat_haze: bool) -> Strips {
+/// The strips for the screen effects kept or not. (The dark screen edges are not taken out of the title's programs: our
+/// version of the final pass draws without them, `crate::screen_effects`.)
+fn strips_of(depth_of_field: bool, vignette: bool, heat_haze: bool) -> Strips {
     Strips {
         vignette: !vignette,
-        gradient: !dark_edges,
+        gradient: false,
         dof: !depth_of_field,
         heat_haze: !heat_haze,
     }
@@ -670,17 +664,15 @@ pub(crate) fn postfx_asked() -> Strips {
         let asked = strips_of(
             KEEP_DEPTH_OF_FIELD.load(Ordering::Relaxed),
             KEEP_VIGNETTE.load(Ordering::Relaxed),
-            KEEP_DARK_EDGES.load(Ordering::Relaxed),
             KEEP_HEAT_HAZE.load(Ordering::Relaxed),
         );
         if asked.any() {
             tracing::info!(
                 depth_of_field = !asked.dof,
                 vignette = !asked.vignette,
-                dark_edges = !asked.gradient,
                 heat_haze = !asked.heat_haze,
-                "screen effects left out (F10 depth_of_field / vignette / dark_edges / heat_haze, \
-                 LARP_DEPTH_OF_FIELD / LARP_VIGNETTE / LARP_DARK_EDGES / LARP_HEAT_HAZE = 0): \
+                "screen effects left out (F10 depth_of_field / vignette / heat_haze, \
+                 LARP_DEPTH_OF_FIELD / LARP_VIGNETTE / LARP_HEAT_HAZE = 0): \
                  the programs they change are translated without them"
             );
         }
@@ -1812,23 +1804,23 @@ mod tests {
     fn each_effect_left_out_is_its_own_strip() {
         let none = Strips::default();
         // Every effect kept, as by default: nothing is left out.
-        assert_eq!(strips_of(true, true, true, true), none);
-        assert!(!strips_of(true, true, true, true).any());
-        assert_eq!(strips_of(false, true, true, true), Strips { dof: true, ..none });
-        assert_eq!(strips_of(true, false, true, true), Strips { vignette: true, ..none });
-        assert_eq!(strips_of(true, true, false, true), Strips { gradient: true, ..none });
+        assert_eq!(strips_of(true, true, true), none);
+        assert!(!strips_of(true, true, true).any());
+        assert_eq!(strips_of(false, true, true), Strips { dof: true, ..none });
+        assert_eq!(strips_of(true, false, true), Strips { vignette: true, ..none });
         assert_eq!(
-            strips_of(true, true, true, false),
+            strips_of(true, true, false),
             Strips {
                 heat_haze: true,
                 ..none
             }
         );
         assert_eq!(
-            strips_of(false, false, false, false),
+            strips_of(false, false, false),
             Strips {
                 vignette: true,
-                gradient: true,
+                // The dark edges stay in the title's programs (`crate::screen_effects`).
+                gradient: false,
                 dof: true,
                 heat_haze: true
             }

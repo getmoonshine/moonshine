@@ -662,6 +662,9 @@ pub(super) fn line(frames: f64) {
             *sum += n.swap(0, Relaxed);
         }
     }
+    if !crate::stages::said() {
+        return;
+    }
     let all = c[0] + c[2] + c[4];
     tracing::info!(
         "the fed graphics heap written in place (LARP_HEAP_DIRECT) per frame: {:.0} ranges ({:.2} MB); \

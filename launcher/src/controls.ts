@@ -99,12 +99,6 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
-    key: 'perfOverlay',
-    label: 'FPS counter',
-    description: 'Show the performance overlay when the game starts.',
-    control: 'toggle',
-  },
-  {
     key: 'hidePipelineBanner',
     label: 'Hide shader progress',
     description: 'Hides the on-screen shader loading bar.',
@@ -502,7 +496,7 @@ export const graphicsTabFields: string[] = [
   'frame_rate',
   'frame_pacing',
   'gamma',
-  'perfOverlay',
+  'panel_show',
   'panel_scale',
   'panel_key',
   'perf_alerts',
@@ -531,6 +525,9 @@ export const postfxFields: string[] = [
   'vignette',
   'aim_vignette',
   'dark_edges',
+  'screen_overlay',
+  'lens_flare',
+  'calm_shadows',
   'heat_haze',
   'first_person',
   'first_person_fov',
@@ -556,6 +553,7 @@ export const upscalingTabFields: string[] = [
   'upscaler',
   'upscaler_mode',
   'ray_reconstruction',
+  'raw_reflections',
   ...neuralRenderingFields,
   'upscaler_sharpening',
   'frame_generation',
@@ -614,6 +612,7 @@ export const friendlyDescriptions: Record<string, string> = {
   upscaler: '',
   upscaler_mode: 'Higher quality looks sharper. Performance gives more FPS.',
   ray_reconstruction: 'Uses AI to make ray-traced reflections and shadows cleaner.',
+  raw_reflections: 'Sharper, fuller reflections, especially on water. Costs some FPS.',
   neural_rendering: 'Experimental AI lighting boost for RTX GPUs. Heavy on FPS and VRAM.',
   neural_rendering_scale: 'Lower values boost FPS with softer AI lighting.',
   neural_rendering_passes: 'Stacks multiple DLSS 5 passes per frame. 2× and 3× deepen the look but cost more GPU time and VRAM (capped at 1× on 8 GB GPUs).',
@@ -641,12 +640,16 @@ export const friendlyDescriptions: Record<string, string> = {
   color_filter: 'Reduces the yellow cast in the picture. 0% leaves it unchanged; 100% gives the strongest correction.',
   vignette: 'Darkens the corners of the screen.',
   aim_vignette: 'Darkens corners when aiming or driving fast.',
-  dark_edges: 'Removes dark screen borders. Turn back on if edges look blocky.',
+  dark_edges: 'Darkens the top, bottom and sides of the picture, most of all at night.',
+  screen_overlay: 'Lays a faint texture over the whole picture.',
+  lens_flare: 'Flares from the sun and bright lamps.',
+  calm_shadows: 'Takes the grain out of the soft shadow under moving cars and people.',
   heat_haze: 'Adds a shimmer above hot surfaces.',
   draw_scale: 'Lower this to show fewer distant objects and improve FPS.',
   big_detail: 'How far away trees, vehicles and buildings keep their full detail. Higher means less popping in and a lower frame rate. Easiest to set while playing, in F10.',
   crowd_density: 'Fewer pedestrians can improve FPS in busy areas.',
   traffic_density: 'Fewer vehicles can improve FPS in busy areas.',
+  panel_show: 'Shows the frame rate and its 1% low while you play. F10 has the same switch.',
   panel_key: 'Shows and hides the FPS counter. Choose Off to disable the shortcut.',
   panel_scale: 'Resize the FPS counter.',
   left_stick_sensitivity: 'Adjusts left stick speed. Below 100% caps movement speed.',
@@ -684,7 +687,9 @@ export interface SegmentedOption {
 export const titleSwitchOff: Partial<Record<string, string>> = {
   hdr: 'default',
   first_person: 'off',
+  panel_show: 'off',
   ray_reconstruction: 'off',
+  raw_reflections: 'off',
   full_reflections: 'off',
   neural_rendering: 'off',
   frame_warp: 'off',
@@ -764,11 +769,11 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: '0%', label: '0%' },
   ],
   neural_rendering_local_tone: [
-    { value: 'default', label: '0%', matches: ['default', '0%'] },
-    { value: '25%', label: '25%' },
-    { value: '50%', label: '50%' },
+    { value: 'default', label: '100%', matches: ['default', '100%'] },
     { value: '75%', label: '75%' },
-    { value: '100%', label: '100%' },
+    { value: '50%', label: '50%' },
+    { value: '25%', label: '25%' },
+    { value: '0%', label: '0%' },
   ],
   neural_rendering_skin_detail: [
     { value: 'default', label: 'Auto', matches: ['default', 'auto'] },
@@ -779,8 +784,8 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: '100%', label: '100%' },
   ],
   neural_rendering_auto_mask: [
-    { value: 'default', label: 'On', matches: ['default', 'on'] },
-    { value: 'off', label: 'Off' },
+    { value: 'on', label: 'On' },
+    { value: 'default', label: 'Off', matches: ['default', 'off'] },
   ],
   neural_rendering_preset: [
     { value: 'default', label: 'Auto', matches: ['default', 'auto'] },
@@ -1012,6 +1017,7 @@ export function fitBadges(key: string, launch: LaunchOptions, display?: Display)
   switch (key) {
     case 'ray_reconstruction':
     case 'neural_rendering': return ['Experimental', 'Heavy VRAM']
+    case 'raw_reflections':
     case 'frame_warp': return ['Experimental']
     case 'dlssPreset': return ['M', 'L'].includes(launch.dlssPreset) ? ['Experimental'] : []
     case 'frame_generation': return ['Heavy VRAM']

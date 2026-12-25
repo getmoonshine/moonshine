@@ -136,7 +136,7 @@ test('each editable launcher, title, path and binding setting has exactly one se
     ...[...launchFields, ...pathFields, ...definitions].map(f => f.key),
     ...actions, ...Object.keys(bindingDefaults),
     'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'preset', 'driverProfile',
-    'rememberWindowState', 'openingIntro', 'desktopShortcut', 'aspectRatio',
+    'rememberWindowState', 'openingIntro', 'desktopShortcut', 'aspectRatio', 'clear_picture',
   ]
   const keys = sections.flatMap(s => s.keys)
   assert.equal(keys.length, new Set(keys).size)
@@ -494,7 +494,6 @@ test('the overlay shortcut stays editable when the launch overlay is off', () =>
   const { state } = resetFixture()
   state.renderFieldByKey = key => key
   state.hdrSliderFields = []
-  state.config.launch.perfOverlay = false
   const html = state.fields(['panel_scale', 'panel_key'])
   assert.match(html, /panel_key/)
   assert.doesNotMatch(html, /panel_scale/)

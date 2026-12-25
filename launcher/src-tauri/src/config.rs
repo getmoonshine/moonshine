@@ -247,14 +247,14 @@ pub(crate) const ENGINE_RULES: &[&str] = &[
     "LARP_HEAP_PASS_HELPERS", "LARP_SKIP_AIM_PREFETCH",
     "LARP_SUBMIT_AHEAD", "LARP_QUEUE_COALESCE", "LARP_STRIPED_SWEEP", "LARP_UPLOAD_TAILS",
     "LARP_TEXTURE_AT_CACHE", "LARP_CBV_SCRATCH_REUSE", "LARP_TEXTURE_LEAK_FIX", "LARP_ALLOCATOR_RESETS", "LARP_TAP", "LARP_STALLS", "LARP_QUEUE_GUARD",
-    "LARP_PROVEN", "LARP_TEXTURE_HELP", "LARP_GAME_SPIN", "LARP_GAME_MARKS", "LARP_WORKER_ORDER", "LARP_STEADY_CULL", "LARP_LOAD_GUARDS", "LARP_BIG_SHARP", "LARP_HERD", "LARP_SMALL_CONDITIONS", "LARP_CLEAR_CARS",
+    "LARP_PROVEN", "LARP_TEXTURE_HELP", "LARP_GAME_SPIN", "LARP_GAME_MARKS", "LARP_WORKER_ORDER", "LARP_STEADY_CULL", "LARP_LOAD_GUARDS", "LARP_BIG_SHARP", "LARP_HERD", "LARP_SMALL_CONDITIONS", "LARP_CLEAR_CARS", "LARP_LEAN_DRAWS",
     // (The launcher's own: what it does before the game starts.)
     "LARP_CLEAN_START",
 ];
 /// Options that have proven themselves on this PC and are on unless turned off. The engine takes them only when asked for,
 /// so they are asked for (`1`), or not (`0`).
 pub(crate) const ENGINE_ADOPTED: &[&str] = &[
-    "LARP_CARD_FIRST", "LARP_CALM_ROAD", "LARP_SNAPSHOT_SCATTER", "LARP_HEAP_DIRECT", "LARP_DRY_ECHO", "LARP_LAZY_WAITS", "LARP_HELP", "LARP_CARRIERS", "LARP_LEAVES", "LARP_JOBS", "LARP_LEAN_DRAWS",
+    "LARP_CARD_FIRST", "LARP_CALM_ROAD", "LARP_SNAPSHOT_SCATTER", "LARP_HEAP_DIRECT", "LARP_DRY_ECHO", "LARP_LAZY_WAITS", "LARP_HELP", "LARP_CARRIERS", "LARP_LEAVES", "LARP_JOBS",
     "LARP_GAME_HALVES", "LARP_IDLE_TARGETS", "LARP_CARD_PACE",
 ];
 /// Off until the player turns them on. (`LARP_BOOST` is Home's switch.)
@@ -386,6 +386,27 @@ impl Config {
             }
         }
         true
+    }
+
+    /// The FPS counter's switch lives in the game's own settings since 4.84, where F10 and its key change it too. Whoever had it on keeps it on.
+    pub(crate) fn migrate_counter(&mut self) -> bool {
+        let choice = || settings::Values::from([("panel_show".into(), "on".into())]);
+        let mut found = std::mem::take(&mut self.launch.perf_overlay);
+        if found && !self.paths.data_dir.as_os_str().is_empty()
+            && settings::load(&self.paths.data_dir).is_ok_and(|values| !values.contains_key("panel_show"))
+            && let Err(error) = settings::save(&self.paths.data_dir, &choice())
+        {
+            eprintln!("Could not carry the FPS counter over: {error:#}");
+            self.launch.perf_overlay = true;
+            found = false;
+        }
+        for profile in self.profiles.values_mut() {
+            if std::mem::take(&mut profile.launch.perf_overlay) {
+                profile.settings.entry("panel_show".into()).or_insert_with(|| "on".into());
+                found = true;
+            }
+        }
+        found
     }
 
     pub(crate) fn migrate_profiles(&mut self) -> bool {
@@ -578,6 +599,7 @@ impl Config {
                 dirty |= config.migrate_rain_fix();
                 dirty |= config.migrate_weather_fix();
                 dirty |= config.migrate_console_vsync(crate::edition::PUBLIC);
+                dirty |= config.migrate_counter();
                 dirty |= Self::repair_launch_options(&mut config.launch, "active");
                 for (name, profile) in &mut config.profiles {
                     dirty |= Self::repair_launch_options(&mut profile.launch, name);
@@ -988,7 +1010,7 @@ mod tests {
     #[test]
     fn the_weather_fix_is_turned_on_once_everywhere() {
         let dir = tempfile::tempdir().unwrap();
-        let json = r#"{"launch":{"weatherFix":false},"profiles":{"Mine":{"launch":{"weatherFix":false}}}}"#;
+        let json = r#"{"launch":{"weatherFix":false},"profiles":{"Mine":{"launch":{"weatherFix":false},"settings":{}}}}"#;
         fs::write(dir.path().join("launcher-config.json"), json).unwrap();
         let mut config = Config::load(dir.path()).unwrap();
         assert!(config.launch.weather_fix && config.profiles["Mine"].launch.weather_fix);
@@ -999,7 +1021,8 @@ mod tests {
 
     #[test]
     fn vsync_is_turned_on_once_for_the_public_consoles_alone() {
-        let json = r#"{"activeProfile":"Series S","profiles":{"PS5":{},"Mine":{},"PC High":{}}}"#;
+        let none = r#"{"launch":{},"settings":{}}"#;
+        let json = &format!(r#"{{"activeProfile":"Series S","profiles":{{"PS5":{none},"Mine":{none},"PC High":{none}}}}}"#);
         let read = || serde_json::from_str::<Config>(json).unwrap();
         let mut config = read();
         assert!(config.migrate_console_vsync(true));
@@ -1012,7 +1035,8 @@ mod tests {
         let mut own = read();
         assert!(own.migrate_console_vsync(false) && !own.launch.vsync && !own.profiles["PS5"].launch.vsync);
         // One of the player's own in use: the consoles behind it, and not that one.
-        let mut mine: Config = serde_json::from_str(r#"{"activeProfile":"Mine","profiles":{"Series S":{}}}"#).unwrap();
+        let json = format!(r#"{{"activeProfile":"Mine","profiles":{{"Series S":{none}}}}}"#);
+        let mut mine: Config = serde_json::from_str(&json).unwrap();
         mine.migrate_console_vsync(true);
         assert!(!mine.launch.vsync && mine.profiles["Series S"].launch.vsync);
     }
@@ -1102,6 +1126,22 @@ mod tests {
         }
         config.launch.prepare_mode = "unsupported".into();
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn a_counter_that_was_on_stays_on_as_a_setting_of_the_games() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let mut config = Config { paths: Paths { data_dir: data.clone(), ..Paths::default() }, ..Config::default() };
+        config.launch.perf_overlay = true;
+        assert!(config.migrate_counter() && !config.launch.perf_overlay);
+        assert_eq!(settings::load(&data).unwrap()["panel_show"], "on");
+        assert!(!config.migrate_counter());
+        // What was chosen since is not turned round.
+        settings::save(&data, &settings::Values::from([("panel_show".into(), "off".into())])).unwrap();
+        config.launch.perf_overlay = true;
+        config.migrate_counter();
+        assert_eq!(settings::load(&data).unwrap()["panel_show"], "off");
     }
 
     #[test]

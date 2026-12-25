@@ -240,7 +240,7 @@ pub(crate) fn count(what: Count) {
 /// With the frame-rate line, while any was seen.
 pub(crate) fn line(frames: f64) {
     let counts = COUNTS.each_ref().map(|c| c.swap(0, Relaxed) as f64 / frames);
-    if counts[0] == 0.0 {
+    if counts[0] == 0.0 || !crate::stages::said() {
         return;
     }
     let [seen, needless, owed, for_job, for_unknown, for_other, along, known, unknown, held, not_held, waves] = counts.map(|c| format!("{c:.0}"));

@@ -92,13 +92,43 @@ pub(crate) fn frame(dt_us: u32, bump: bool) {
 pub(crate) fn line(frames: f64) {
     if on() && frames > 0.0 {
         let spent = since(&BY_LINE);
-        tracing::info!("stages: milliseconds a frame: {}", text(&spent, frames));
+        if said() {
+            tracing::info!("stages: milliseconds a frame: {}", text(&spent, frames));
+        }
     }
+}
+
+/// Seconds of a session of which each has its lines in the log, and after them one in how many. (Every second for a whole
+/// night made a log of 70 MB, three quarters of it five lines that came each second.)
+const EACH: u64 = 15 * 60;
+const THEN: u64 = 10;
+
+fn has_lines(second: u64) -> bool {
+    second <= EACH || second.is_multiple_of(THEN)
+}
+
+static SECOND: AtomicU64 = AtomicU64::new(0);
+
+/// Another second's lines are about to be written.
+pub(crate) fn second() {
+    SECOND.fetch_add(1, Relaxed);
+}
+
+/// Whether the lines that come every second are written this time.
+pub(crate) fn said() -> bool {
+    has_lines(SECOND.load(Relaxed))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_session_writes_one_second_in_ten() {
+        assert!((0..=EACH).all(has_lines), "a run of a few minutes has all of them");
+        let night = (1..=8 * 3600).filter(|s| has_lines(*s)).count();
+        assert_eq!(night, 900 + (8 * 3600 - 900) / 10);
+    }
 
     #[test]
     fn a_stage_inside_another_is_not_counted_twice() {

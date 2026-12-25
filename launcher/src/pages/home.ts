@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { moon } from '../moon'
 import { shadersReady } from '../preparation'
 import { compactGpuName, el, formatDuration, settingValue, tx } from '../render'
-import { sessions } from '../sessions'
+import { lastRun, sessions } from '../sessions'
 import { state } from '../state'
 import { esc } from '../ui'
 import { type Page } from '../views'
@@ -99,6 +99,29 @@ function boost(): string {
     <span class="switch"><input type="checkbox" id="home-boost" data-engine="LARP_BOOST"${boosted() ? ' checked' : ''}><span class="switch-track"></span></span></label>`
 }
 
+/** A lighter preset of the same kind, by what the card has. */
+function lighter(): { id: string; name: string } | undefined {
+  const now = activeConsole()
+  const list = now && consoles.some(c => c === now) ? consoles : pcPresets
+  const fits = list === consoles ? suggestedConsole(state.hardware) : suggestedPc(state.hardware)
+  // (Yours to change, or already the one that fits: one step down.)
+  const at = list.findIndex(p => p === now), to = Math.min(list.findIndex(p => p.id === fits), at < 0 ? Infinity : at - 1)
+  return list[to]
+}
+
+/** How the last run with this preset went, and the way out where the card was too small for it. */
+function last(): string {
+  if (state.process?.active) return ''
+  const run = lastRun(activeConsole()?.name ?? 'Custom')
+  if (!run) return ''
+  const gb = (mb: number) => (mb / 1024).toFixed(1) + ' GB'
+  const line = t('Last run: {0} FPS, {1} at its slowest.', run.fps, run.low)
+  if (!run.short) return `<span>${esc(line)}</span>`
+  const pick = consolesLocked() || !state.hardware ? undefined : lighter()
+  return `<span>${esc(line)} ${tx('It wanted {0} of VRAM and your card had {1} to give.', gb(run.needed), gb(run.had))}</span>${
+    pick ? `<button type="button" class="btn sm" id="home-lighter" data-action="pick-console" data-console="${pick.id}">${tx('Switch to {0}', pick.name)}</button>` : ''}`
+}
+
 /** Until a run is on the books, what the first one is like. (`make.rs` says the same in the game.) */
 function firstStart(): string {
   if (sessions().length || state.process?.active && state.process.kind !== 'play') return ''
@@ -114,6 +137,7 @@ function render(): string {
     <div class="families"><div class="family-tabs" id="home-families" role="tablist" aria-label="${tx('Play as')}">${families()}</div>
       <p id="home-family-line">${esc(familyLine())}</p></div>
     <div class="presets" id="home-looks" data-family="${shown()}" role="radiogroup" aria-labelledby="home-tab-${shown()}">${cards()}</div>
+    <div class="last-run" id="home-last">${last()}</div>
     ${boost()}
   </div>`
 }
@@ -134,7 +158,7 @@ export function refreshHome(): void {
     looks.dataset.family = shown()
     looks.setAttribute('aria-labelledby', 'home-tab-' + shown())
   }
-  for (const [id, html] of [['home-families', families()], ['home-looks', cards()]]) {
+  for (const [id, html] of [['home-families', families()], ['home-looks', cards()], ['home-last', last()]]) {
     const host = el(id)
     if (!host || html === drawn[id]) continue
     drawn[id] = html

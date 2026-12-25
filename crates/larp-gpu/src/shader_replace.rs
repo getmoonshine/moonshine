@@ -1749,6 +1749,12 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
     }
     *host = with;
     host.dxil = file.bytes.clone();
+    // The final pass finds here what of its effects is left out (`crate::screen_effects`).
+    if crate::screen_effects::takes_word(hash, stage) {
+        use crate::screen_effects::{DWORD, KIND};
+        host.user_data.retain(|u| u.index != DWORD);
+        host.user_data.push(UserData { index: DWORD, slot: 0, root: RootType::Other(KIND), dword: 0 });
+    }
     // The replacement's own code says how it reads its views: no place is
     // shown an unsigned twin for it (`crate::halves`).
     host.half_views.clear();

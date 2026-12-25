@@ -57,7 +57,7 @@ import {
   resolveEffectiveTokens,
 } from './palette'
 import { changePath, pickPath, refreshReady, resolveCoreMismatch } from './paths'
-import { applyConsoleProfile, applyPreset, smartFrameGeneration } from './graphics-presets'
+import { applyConsoleProfile, applyPreset, smartFrameGeneration, toggleClearPicture } from './graphics-presets'
 import { clearTrimUndo } from './vram-fit'
 import { refreshSettings, saveConfig, saveTitleSetting } from './persistence'
 import { el, formatTimestamp } from './render'
@@ -288,6 +288,8 @@ function wireEvents(): void {
         if (state.changedOnly) drawSettingsTabContent()
         else syncSettingsCounts()
       })
+    } else if (target.id === 'clear-picture') {
+      toggleClearPicture()
     } else if (target.dataset.launcher === 'openingIntro' && target instanceof HTMLInputElement) {
       setIntro(target.checked)
     } else if (target.dataset.kbRange && state.changedOnly) {

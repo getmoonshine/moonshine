@@ -12,9 +12,13 @@
 //! frame's making and the wait for the card do not add up to one long gap.
 //!
 //! A `boost:` line every 30 seconds says how often it was needed.
+//!
+//! And the loading screens are calm ([`rest_until`], `LARP_CALM_LOADING=0` without): a picture of a dozen draws came 700 to 1,000
+//! times a second where no rate was set, with the card and a processor core at it for nothing while the game loads.
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// The least share of a small thing's distance.
 const FLOOR: f32 = 0.75;
@@ -26,6 +30,37 @@ const WORLD: u64 = 2000;
 const LOAD_US: u32 = 500_000;
 
 static EASE: AtomicU32 = AtomicU32::new(0x3F80_0000);
+
+/// A loading screen has 1 to 16 draws. The map and every menu have more than this.
+const PICTURE: u64 = 40;
+/// So many such frames in a row before they are held back.
+const PICTURES: u32 = 60;
+const SIXTIETH: Duration = Duration::from_micros(16_667);
+
+/// Frames in a row that drew no more than a loading screen.
+static STILL: AtomicU32 = AtomicU32::new(0);
+
+fn still(row: u32, draws: u64) -> u32 {
+    if draws <= PICTURE { row.saturating_add(1) } else { 0 }
+}
+
+/// When the frame that begins `now` may go on; `last` is when the one before it did.
+fn rest(row: u32, last: Option<Instant>, now: Instant) -> Option<Instant> {
+    last.map(|t| t + SIXTIETH).filter(|&t| row >= PICTURES && t > now && t <= now + SIXTIETH)
+}
+
+/// A frame of the title's begins: until when to hold it, in a loading screen that nothing else holds.
+pub(crate) fn rest_until(now: Instant) -> Option<Instant> {
+    static ON: OnceLock<bool> = OnceLock::new();
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    if !*ON.get_or_init(|| crate::enabled_by_default("LARP_CALM_LOADING")) {
+        return None;
+    }
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let until = rest(STILL.load(Relaxed), *last, now);
+    *last = Some(until.unwrap_or(now));
+    until
+}
 
 fn set(name: &str) -> bool {
     std::env::var(name).is_ok_and(|v| v.trim() == "1")
@@ -138,6 +173,7 @@ impl Hold {
 
 /// A frame was presented `us` after the last, with `draws`.
 pub(crate) fn frame(us: u32, draws: u64) {
+    STILL.store(still(STILL.load(Relaxed), draws), Relaxed);
     if turns() {
         let ease = if crate::lab::on(crate::lab::Idea::Boost) { FLOOR } else { 1.0 };
         EASE.store(ease.to_bits(), Relaxed);
@@ -203,6 +239,20 @@ mod tests {
         let mut h = Hold { ease: 0.85, late: 0.2, calm: 0 };
         run(&mut h, 500, |i| if i % 5 == 0 { 27_000 } else { 22_000 });
         assert_eq!(h.ease, 0.85);
+    }
+
+    #[test]
+    fn only_a_loading_screen_is_held_to_sixty() {
+        let ms = Duration::from_millis;
+        let t = Instant::now();
+        let row = (0..100).fold(0, |row, _| still(row, 11));
+        assert_eq!(rest(row, Some(t), t + ms(1)), Some(t + SIXTIETH));
+        // Slow enough by itself, the first one, or not for long yet.
+        assert_eq!(rest(row, Some(t), t + ms(33)), None);
+        assert_eq!(rest(row, None, t), None);
+        assert_eq!(rest(PICTURES - 1, Some(t), t + ms(1)), None);
+        // One frame of a menu or of the world, and it is over.
+        assert_eq!(still(row, 300), 0);
     }
 
     #[test]

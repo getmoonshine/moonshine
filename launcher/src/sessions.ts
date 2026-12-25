@@ -114,6 +114,16 @@ export function endSession(): void {
   store([session, ...sessions()])
 }
 
+/** What the last run with `look` was like, and whether the card had too little memory for it. */
+export function lastRun(look: string, list = sessions()): { fps: number; low: number; short: boolean; needed: number; had: number } | undefined {
+  const run = list[0]
+  // (A look around and out again says nothing.)
+  if (!run || run.look !== look || run.series.length < 6) return
+  // The card is asked for more than it has, and it shows: Windows moves the rest over the bus.
+  const short = run.budgetMb > 0 && run.vramMb > run.budgetMb * 1.03 && run.fps < 40
+  return { fps: Math.round(run.fps), low: Math.round(run.low ?? run.fps), short, needed: run.vramMb, had: run.budgetMb }
+}
+
 /** A line of the frame rate in a 300 × 60 view. */
 export function sparkline(values: number[]): string {
   if (values.length < 2) return ''

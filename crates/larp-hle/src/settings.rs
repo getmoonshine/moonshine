@@ -76,6 +76,7 @@ fn layer_default(def: &Setting) -> Option<&'static str> {
     match def.key {
         "panel_position" => Some("top-center"),
         "overlay_opacity" => Some("80%"),
+        "panel_show" => Some(if larp_gpu::overlay::perf::shown_at_start() { "on" } else { "off" }),
         _ => def.target.layer_default(),
     }
 }
@@ -214,12 +215,32 @@ pub fn first_person_fov() -> Option<f32> {
     (degrees != 0).then_some(f32::from(degrees))
 }
 
+static NO_LENS_FLARE: AtomicBool = AtomicBool::new(false);
+
+/// Keeps the title's lens flares or leaves them out, from the next frame on.
+pub fn ask_lens_flare(kept: bool) {
+    NO_LENS_FLARE.store(!kept, Ordering::Relaxed);
+}
+
+/// Whether the title's lens flares are asked to be left out (`apps/larp` `lens_flare`, at every frame).
+pub fn no_lens_flare() -> bool {
+    NO_LENS_FLARE.load(Ordering::Relaxed)
+}
+
 /// Read once by `apps/larp`, before the title starts.
 static FULL_REFLECTIONS: AtomicBool = AtomicBool::new(false);
 
 /// Whether reflections are asked for at full detail at every quality level.
 pub fn full_reflections() -> bool {
     FULL_REFLECTIONS.load(Ordering::Relaxed)
+}
+
+/// Read once by `apps/larp`, before the title starts.
+static RAW_REFLECTIONS: AtomicBool = AtomicBool::new(false);
+
+/// Whether Ray Reconstruction is to clean the title's reflections as its rays found them.
+pub fn raw_reflections() -> bool {
+    RAW_REFLECTIONS.load(Ordering::Relaxed)
 }
 
 // The menu writes only the choice. The weather thread owns all game memory changes.
@@ -240,6 +261,16 @@ pub fn rain_fix() -> Option<bool> {
         2 => Some(true),
         _ => None,
     }
+}
+
+/// The counter's key: shows or hides it as the menu's switch does, which then says so too, and so does the next start.
+pub fn toggle_counter() {
+    let was = larp_gpu::overlay::perf::shown();
+    if let Some(s) = state().as_mut() {
+        menu::toggle_counter(s, !was);
+    }
+    // (Nothing to save it in: for this run then.)
+    larp_gpu::overlay::perf::show(!was);
 }
 
 /// Called once during startup, after the weather update hook is ready.
@@ -377,7 +408,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::Hdr
         | Target::FramePacing
         | Target::AnisotropicFiltering
-        | Target::FullReflections => {
+        | Target::FullReflections
+        | Target::RawReflections => {
             match text.trim().to_ascii_lowercase().as_str() {
                 "0" | "off" | "false" | "no" => Some(0.0),
                 "1" | "on" | "true" | "yes" => Some(1.0),
@@ -501,16 +533,20 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::TextureSharpness => larp_gpu::ask_texture_sharpness(value.unwrap_or(0.0) as u32),
         Target::AnisotropicFiltering => larp_gpu::ask_aniso16(value != Some(0.0)),
         Target::FullReflections => FULL_REFLECTIONS.store(value == Some(1.0), Ordering::Relaxed),
+        Target::RawReflections => RAW_REFLECTIONS.store(value == Some(1.0), Ordering::Relaxed),
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::FirstPersonFov => FIRST_PERSON_FOV.store(value.unwrap_or(0.0) as u8, Ordering::Relaxed),
         // Read once, at the first translation; the aim vignette by `apps/larp` through
-        // [`screen_effect_kept`].
+        // [`screen_effect_kept`]. The dark edges, the overlay and the lens flare at every frame.
         Target::ScreenEffect(effect) => {
             let kept = value.is_none_or(|v| v >= 0.5);
             match effect {
                 ScreenEffect::DepthOfField => larp_gpu::shader_cache::ask_depth_of_field(kept),
                 ScreenEffect::Vignette => larp_gpu::shader_cache::ask_vignette(kept),
-                ScreenEffect::DarkEdges => larp_gpu::shader_cache::ask_dark_edges(kept),
+                ScreenEffect::DarkEdges => larp_gpu::screen_effects::ask(larp_gpu::screen_effects::Effect::DarkEdges, kept),
+                ScreenEffect::Overlay => larp_gpu::screen_effects::ask(larp_gpu::screen_effects::Effect::Overlay, kept),
+                ScreenEffect::LensFlare => ask_lens_flare(kept),
+                ScreenEffect::CalmShadows => larp_gpu::grain::ask(kept),
                 ScreenEffect::HeatHaze => larp_gpu::shader_cache::ask_heat_haze(kept),
                 ScreenEffect::AimVignette => {}
             }
@@ -600,6 +636,7 @@ fn ours_status(def: &Setting) -> String {
         | Target::TextureSharpness
         | Target::AnisotropicFiltering
         | Target::FullReflections
+        | Target::RawReflections
         | Target::ScreenEffect(_)
         | Target::DrawScale
         | Target::PanelScale
@@ -690,7 +727,10 @@ pub fn prepare_options(path: &Path) {
     });
     let file = file::File::parse(text.as_deref().unwrap_or_default());
     for o in options(path, &file) {
-        if matches!(o.def.target, Target::ScreenEffect(_) | Target::AnisotropicFiltering) {
+        if matches!(
+            o.def.target,
+            Target::ScreenEffect(_) | Target::AnisotropicFiltering | Target::RayReconstruction | Target::RawReflections
+        ) {
             ours(o.def, o.written());
         }
     }
@@ -1051,6 +1091,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::TextureSharpness
             | Target::AnisotropicFiltering
             | Target::FullReflections
+            | Target::RawReflections
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)
@@ -1113,6 +1154,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::TextureSharpness
             | Target::AnisotropicFiltering
             | Target::FullReflections
+            | Target::RawReflections
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)

@@ -3312,7 +3312,9 @@ fn presents_ahead_line() {
     }
     let n = p.presents as f64;
     p.between.sort_unstable();
-    if let [shortest, .., longest] = p.between[..] {
+    if crate::stages::said()
+        && let [shortest, .., longest] = p.between[..]
+    {
         let ms = |us: u32| format!("{:.1}", f64::from(us) / 1000.0);
         let at = |share: usize| ms(p.between[(p.between.len() * share / 100).min(p.between.len() - 1)]);
         tracing::info!(
@@ -5487,6 +5489,9 @@ mod carried {
             return;
         }
         let [held, joined, tails, parted, unused] = placed.map(|n| n as f64 / frames);
+        if !crate::stages::said() {
+            return;
+        }
         tracing::info!(
             "carriers a frame: {:.1} title recordings sent in {:.1} host lists ({:.2} a list, the most {most}); \
              {held:.1} small ones held for their submission, {joined:.1} joined a list begun before them \
@@ -22673,6 +22678,7 @@ impl Meter {
             SUBMISSION_US[i].swap(0, Ordering::Relaxed) as f64 / 1000.0 / frames
         });
         closing::line(frames);
+        crate::stages::second();
         carried::line(frames);
         let prep = PREPARING.each_ref().map(|v| v.swap(0, Ordering::Relaxed));
         let back = COPY_BACK.each_ref().map(|v| v.swap(0, Ordering::Relaxed));

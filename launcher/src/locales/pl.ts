@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "„Ostre” zachowuje drobne szczegóły przy skalowaniu obrazu. Wybierz „Miękkie”, jeśli metalowe kraty lub tkaniny migoczą. „Wył.” daje bardziej rozmyty obraz.",
   "16x anisotropic filtering": "Filtrowanie anizotropowe 16x",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "Zachowuje ostrość dróg, podłóg i ścian widzianych pod małym kątem. „Wył.” używa niższych poziomów z gry. Po zmianie część shaderów zostanie ponownie przygotowana przy następnym uruchomieniu.",
+  "Raw reflections": "Surowe odbicia",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "Ostrzejsze i pełniejsze odbicia, zwłaszcza na wodzie. Kosztuje kilka FPS.",
   "Full-detail reflections": "Odbicia w pełnej szczegółowości",
   "Reflections in water and glass look sharper. Costs some FPS.": "Odbicia w wodzie i szkle są ostrzejsze. Kosztuje kilka FPS.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "Zmniejsz wartość, by ograniczyć liczbę obiektów widocznych w oddali i zwiększyć liczbę FPS.",

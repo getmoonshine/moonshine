@@ -862,6 +862,44 @@ fn prepare_command_literal_keys() -> Vec<String> {
     keys
 }
 
+/// The names in the list of the translator's sources that begins at `list`.
+fn translator_switches(source: &str, list: &str) -> Vec<String> {
+    let from = source.find(list).expect("the translator's list of switches");
+    let list = &source[from..from + source[from..].find("];").expect("its end")];
+    list.split('"').filter(|word| word.starts_with("LARP_")).map(str::to_owned).collect()
+}
+
+/// A shader made under other switches than the game's is under another key: Prepare Shaders spent minutes on 25,752 of
+/// them the game then never asked for (4.36 to 4.83).
+#[test]
+fn prepare_shaders_makes_the_shaders_the_game_asks_for() {
+    let key = include_str!("../../../../crates/larp-shader/src/emit/key.rs");
+    let lib = include_str!("../../../../crates/larp-shader/src/lib.rs");
+    let mut names = translator_switches(key, "pub const LATER_SWITCHES");
+    names.extend(translator_switches(lib, "pub const SWITCHES"));
+    assert!(names.iter().any(|n| n == "LARP_LEAN_DRAWS") && names.iter().any(|n| n == "LARP_SMALL_CONDITIONS"));
+    let temp = tempfile::tempdir().unwrap();
+    let mut config = shader_config(temp.path());
+    let rules: Vec<String> = config::ENGINE_RULES.iter().map(|key| key.to_string()).collect();
+    for off in [Vec::new(), rules] {
+        config.launch.engine_off = off;
+        for mode in config::PREPARE_MODES {
+            config.launch.prepare_mode = mode.to_string();
+            let asked = |kind| -> Vec<(String, String)> {
+                let command = prepare_command(&config, temp.path(), kind).unwrap();
+                let mut asked: Vec<(String, String)> = command
+                    .get_envs()
+                    .filter_map(|(key, value)| Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned())))
+                    .filter(|(key, _)| names.contains(key))
+                    .collect();
+                asked.sort();
+                asked
+            };
+            assert_eq!(asked(Kind::Shaders), asked(Kind::Play), "{mode}");
+        }
+    }
+}
+
 #[test]
 fn every_key_prepare_command_sets_is_managed() {
     let literals = prepare_command_literal_keys();

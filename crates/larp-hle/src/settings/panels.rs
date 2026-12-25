@@ -11,6 +11,7 @@ pub(super) fn apply(def: &Setting, value: Option<f64>) {
     });
     let percent = (value * 100.0).round() as u32;
     match def.key {
+        "panel_show" => overlay::perf::show(value == 1.0),
         "panel_key" => crate::modules::gameinput::set_perf_key(value as u8),
         "panel_position" => overlay::ask_panel_position(PanelPosition::from_index(value as u32)),
         "overlay_opacity" => overlay::ask_overlay_opacity(percent),
@@ -51,7 +52,7 @@ mod tests {
             for (i, choice) in def.choices.iter().enumerate() {
                 assert_eq!(parse(def, choice.text), Some(Some(i)));
             }
-            if def.key == "panel_position" {
+            if matches!(def.key, "panel_position" | "panel_show") {
                 assert_eq!(parse(def, "middle"), None);
                 continue;
             }

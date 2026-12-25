@@ -439,6 +439,10 @@ options! {
             .when(|v| v("upscaler") > 0.0 && v("upscaler_sharpening") > 0.0),
         "ray_reconstruction" => row("Ray Reconstruction",
             "Uses DLSS to clean up noise in ray-traced reflections and shadows. Uses more VRAM."),
+        "raw_reflections" => row("Raw reflections",
+            "Traces a reflection for every pixel and lets Ray Reconstruction clean them. Sharper reflections, most of all \
+             on water and wet roads. Costs some FPS. Applies after a restart.")
+            .when(|v| v("ray_reconstruction") > 0.0),
     }
     SMOOTHNESS("Smoothness and response") {
         "frame_generation" => row("Frame generation",
@@ -487,7 +491,11 @@ options! {
         "vignette" => row("Vignette", "Darkens the corners of the screen."),
         "aim_vignette" => row("Aim and speed vignette", "Darkens the corners while you aim or drive fast."),
         "dark_edges" => row("Dark screen edges",
-            "Darkens the borders of the picture. If the edges look blocky with this off, turn it back on."),
+            "Darkens the top, bottom and sides of the picture, most of all at night. Off gives a brighter, even picture."),
+        "screen_overlay" => row("Screen overlay", "Lays a faint texture over the whole picture."),
+        "lens_flare" => row("Lens flare", "Flares from the sun and bright lamps."),
+        "calm_shadows" => row("Smooth moving shadows",
+            "Takes the grain out of the soft shadow under moving cars and people. For DLSS, FSR and XeSS, which show it."),
         "heat_haze" => row("Heat haze", "Shimmer above hot roads and engines."),
         "rain_fix" => row("Rain fix",
             "Brings back missing rain in free roam. Missions and cutscenes keep their own rain."),
@@ -512,13 +520,13 @@ options! {
             "Fine surface detail and micro-contrast added by DLSS 5. Lower values reduce sharpening without lowering resolution.")
             .slider().when(|v| v("neural_rendering") > 0.0),
         "neural_rendering_local_tone" => row("Neural Rendering local tone",
-            "Local contrast and tone mapping strength applied by DLSS 5 (default 0%). Updates live without recreating the model.")
+            "Local contrast and tone mapping strength applied by DLSS 5 (default 100%). Updates live without recreating the model.")
             .slider().when(|v| v("neural_rendering") > 0.0),
         "neural_rendering_skin_detail" => row("Neural Rendering skin detail",
             "Detail strength on character skin: Auto follows the model default, or set 0% to 100% live without recreating the model.")
             .when(|v| v("neural_rendering") > 0.0),
         "neural_rendering_auto_mask" => row("Neural Rendering auto mask",
-            "Lets DLSS 5 automatically mask characters and foreground elements (default on). Updates live.")
+            "Lets DLSS 5 automatically mask characters and foreground elements (default off). Updates live.")
             .when(|v| v("neural_rendering") > 0.0),
         "neural_rendering_preset" => row("Neural Rendering preset",
             "Model variant: Auto lets the driver choose, A is the main model, and B is the lighter, faster model.")
@@ -552,6 +560,7 @@ options! {
             .slider().when(|v| v("first_person") > 0.0),
     }
     OVERLAYS("Overlays") {
+        "panel_show" => row("FPS counter", "Shows the frame rate and its 1% low. The key below does the same."),
         "panel_scale" => row("FPS counter size", "Large sizes shrink to fit your screen.").slider(),
         "panel_key" => row("FPS counter key", "Shows and hides the FPS counter. Choose Off to disable the shortcut."),
         "panel_position" => row("FPS counter position", "Where the frame rate and its 1% low show."),

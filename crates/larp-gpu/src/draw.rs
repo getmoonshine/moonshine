@@ -7044,7 +7044,12 @@ fn picks_buffers(p: &HostPipeline) -> bool {
 
 /// Whether a dispatch of `p` may be held (`crate::lazy`).
 fn may_hold(p: &HostPipeline) -> bool {
-    crate::lazy::waves() && !crate::trial::asked() && !p.indirect.rr_water && crate::vendor::policy().compute_run_limit == 0
+    crate::lazy::waves()
+        && !crate::trial::asked()
+        && !p.indirect.rr_water
+        && !(p.indirect.rr_reflections.is_some() && crate::rr::ready())
+        && !(p.indirect.raw_brightness.is_some() && crate::rr::raw::live())
+        && crate::vendor::policy().compute_run_limit == 0
 }
 
 macro_rules! once {
@@ -8511,6 +8516,10 @@ impl State {
         if kind == USER_GROUP_BASE {
             return 0;
         }
+        // What the final pass leaves out of the picture.
+        if kind == crate::screen_effects::KIND {
+            return crate::screen_effects::word();
+        }
         // Added to the row of every other user-data read (`USER_ZERO`).
         if kind == USER_ZERO {
             return 0;
@@ -9674,7 +9683,16 @@ impl State {
                 };
                 for u in &t.host.user_data {
                     if u.root == RootType::Other(larp_shader::emit::USER_PROMOTED_SRV_SHIFTS) {
-                        values[u.index as usize] = promoted_srv_shifts;
+                        let mut word = promoted_srv_shifts;
+                        if compute && p.indirect.raw_history {
+                            if crate::rr::raw::live() {
+                                word |= crate::rr::raw::HISTORY;
+                            }
+                            if crate::grain::calm() {
+                                word |= crate::grain::CALM;
+                            }
+                        }
+                        values[u.index as usize] = word;
                         continue;
                     }
                     if u.root == RootType::Other(larp_shader::emit::USER_VIEW_BIAS) {
@@ -9706,6 +9724,16 @@ impl State {
                         Some(offset) => offset,
                         None => self.user_value(compute, u.slot, u.root, u.dword),
                     };
+                }
+                // The word raw reflections wait for, where the title has none of its own.
+                if compute
+                    && let Some(word) = p.indirect.raw_reflections
+                    && let Some(now) = word.now()
+                    && let Some(ours) = t.host.user_data.iter().find(|u| {
+                        u.root == RootType::Constants && u.slot == crate::rr::raw::PARAMETER && u.dword == word.dword
+                    })
+                {
+                    values[ours.index as usize] = now;
                 }
                 if let Some(inline) = &plan.inline {
                     let complete = if inline.v2 {
@@ -11714,17 +11742,94 @@ impl State {
         if !crate::rr::ready() {
             return;
         }
-        if p.indirect.rr_view {
-            let words = self.probe_view_words(true, 1, 152, 0, 120);
+        if p.indirect.rr_water {
+            crate::rr::hit::note_water_rays(self.resolve_table_resource(true, 1, 120));
+        }
+        if let Some(camera) = p.indirect.rr_reflections.and_then(|resolve| resolve.camera) {
+            let words = self.probe_view_words(true, 1, camera, 0, 120);
             if !words.is_empty() {
                 crate::rr::note_view(&words);
             }
         }
-        if p.indirect.rr_hit_distance
-            && let Some(resource) = self.resolve_table_resource(true, 1, 56)
+    }
+
+    /// Right after an indirect dispatch of `p` (the title makes no other of it): how far reflections
+    /// reach, where it resolved them, goes to Ray Reconstruction's guides ([`crate::rr::hit`]).
+    fn keep_rr_hit(&mut self, list: &HostList, p: &HostPipeline) {
+        if let Some(resolve) = p.indirect.rr_reflections
+            && crate::rr::wants_hit()
+            && let Some(distances) = self.resolve_table_resource(true, 1, resolve.distances)
+            && crate::rr::hit::keep(list, resolve, distances)
         {
-            crate::rr::note_hit_distance(resource);
+            self.after_foreign(list);
         }
+    }
+
+    /// Right after an indirect dispatch of `p` (the title makes no other of it): raw reflections are
+    /// made as bright as the title's ([`crate::rr::energy`]).
+    fn even_raw_out(&mut self, list: &HostList, p: &HostPipeline) {
+        use crate::rr::energy::{self, Behind};
+        let Some(behind) = p.indirect.raw_brightness else { return };
+        if !crate::rr::raw::live() {
+            return;
+        }
+        let done = match behind {
+            Behind::Resolve => energy::resolved(list, self.raw_bound(list)),
+            Behind::Blur => energy::blurred(list, self.resolve_table_resource(true, 1, energy::BLURRED)),
+        };
+        if done {
+            self.after_foreign(list);
+        }
+    }
+
+    /// What the resolve of raw reflections has bound, its buffer on the card brought up to date for `list`.
+    fn raw_bound(&self, list: &HostList) -> Result<crate::rr::energy::Bound, &'static str> {
+        use crate::rr::energy::{Bound, DISTANCES, EXPOSURE, FRAME, LIT, MATERIAL, PRESSED, SAMPLES, SCALES};
+        let [Root::Table(scene), Root::Table(own), ..] = self.roots_ref(true).as_slice() else {
+            return Err("its tables are not bound");
+        };
+        let view = |table: &u64, dwords: u32| {
+            let view = crate::descriptor::view(table + u64::from(dwords) * 4)?;
+            Some(crate::descriptor::host::placed_texture(&view).unwrap_or(view))
+        };
+        let seen = |table: &u64, dwords: u32| match view(table, dwords) {
+            Some(View::Shader(resource, words)) => Ok((resource, words)),
+            _ => Err("one of the textures it reads is not found"),
+        };
+        let [Some(View::Unordered(lit, 0, _)), Some(View::Unordered(again, 0, _))] = LIT.map(|at| view(own, at)) else {
+            return Err("what it writes is not found");
+        };
+        let samples = seen(own, SAMPLES)?.0;
+        if lit != again || lit == samples {
+            return Err("it writes two textures");
+        }
+        let scales = crate::descriptor::view(scene + u64::from(SCALES) * 4)
+            .and_then(|view| crate::descriptor::host::try_buffer_copy(&view).ok().flatten())
+            .filter(|&(_, address, len)| len >= 8 && address.is_multiple_of(4) && !crate::shadow::in_null_page(address))
+            .map(|(copy, address, _)| (copy.shared(), address))
+            .filter(|(copy, address)| copy.left(*address) >= 8)
+            .ok_or("by what light is scaled is not found")?;
+        let (copy, address) = scales;
+        let ask = Ask::sized(Who::TableSrv, 8);
+        if copy.only_held() {
+            copy.owned_use(list, address, 8, ask);
+        } else {
+            copy.refresh(list, address, 8, ask);
+        }
+        let mut pressed = [0.0; 3];
+        for (number, at) in pressed.iter_mut().zip(PRESSED) {
+            let words = self.probe_view_words(true, 0, FRAME, at, 1);
+            *number = f32::from_bits(*words.first().ok_or("the frame's constants are not found")?);
+        }
+        Ok(Bound {
+            samples,
+            distances: seen(own, DISTANCES)?,
+            material: seen(own, MATERIAL)?,
+            exposure: seen(scene, EXPOSURE)?,
+            lit,
+            scales: (copy.buffer.clone(), copy.offset(address)),
+            pressed,
+        })
     }
 
     /// Right after an indirect dispatch of `p` (the title makes no other of it): the water its ray
@@ -16697,6 +16802,8 @@ impl State {
         if kind == DISPATCH {
             inc_dispatched();
             self.keep_rr_water(list, p);
+            self.keep_rr_hit(list, p);
+            self.even_raw_out(list, p);
         } else {
             inc_drawn();
         }

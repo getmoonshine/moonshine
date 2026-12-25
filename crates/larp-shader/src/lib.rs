@@ -76,9 +76,15 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/alike.rs"),
         include_str!("emit/bitcode.rs"),
         include_str!("emit/bitcode/loops.rs"),
+        include_str!("emit/bitcode/loops/stops.rs"),
         include_str!("emit/bitcode/opt.rs"),
         include_str!("emit/bitcode/opt/amd_branches.rs"),
         include_str!("emit/bitcode/opt/guarded.rs"),
+        // (These four were missing to 4.83: a change in one of them alone kept the shaders translated before.)
+        include_str!("emit/bitcode/opt/join.rs"),
+        include_str!("emit/bitcode/opt/own.rs"),
+        include_str!("emit/bitcode/opt/parts.rs"),
+        include_str!("emit/tricks.rs"),
         // A single-wave compute group with a divergent loop barrier can need
         // lane pairs even without an entry in the rules by hash.
         include_str!("emit/bitcode/pairs.rs"),

@@ -24,6 +24,8 @@
 //! input; it only takes a few more branches. Innermost loops first, one
 //! change at a time, the graph examined again after each.
 
+mod stops;
+
 use super::opt::map_operands;
 use super::{Module, Op, Term, V, for_each_operand, pred, successors};
 

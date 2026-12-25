@@ -159,6 +159,32 @@ fn wide_tile_rules(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> 
         .filter(move |r| r.len == len && r.fnv == fnv)
 }
 
+/// Raw reflections: the title's rays as they were traced, for Ray Reconstruction to clean. In force only where asked for
+/// ([`set_raw_reflections`]): without it none of these programs has another key, or another word in it.
+const RAW_REFLECTIONS: &[Code] = include!("by_hash/raw_reflections.rs");
+static RAW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Before the first translation of the run (a program's key takes the rules in force, [`rules_for`]).
+pub fn set_raw_reflections(on: bool) {
+    RAW.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the program of `container` is one the raw reflections of this run change.
+pub fn raw_reflected(container: &[u8]) -> bool {
+    if !RAW.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let Ok(container) = Container::parse(container) else { return false };
+    let Some(dxil) = container.part(FourCC::DXIL) else { return false };
+    crate::native_programs(dxil.data).is_ok_and(|all| {
+        all.iter().any(|p| raw_reflection_rules(p.code.len(), code_key(&p.code), true).next().is_some())
+    })
+}
+
+fn raw_reflection_rules(len: usize, fnv: u64, on: bool) -> impl Iterator<Item = &'static Code> {
+    RAW_REFLECTIONS.iter().filter(move |r| on && r.len == len && r.fnv == fnv)
+}
+
 const S_NOP: u32 = 0xBF80_0000;
 
 /// The rules for a program's GFX10 code as stored, on this host, in the table's
@@ -171,6 +197,7 @@ fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
     code_rules_with(len, fnv, sun_tile_pack)
         .chain(water_tap_rules(len, fnv, water_taps_enabled))
         .chain(wide_tile_rules(len, fnv))
+        .chain(raw_reflection_rules(len, fnv, RAW.load(std::sync::atomic::Ordering::Relaxed)))
 }
 
 fn code_rules_with(
@@ -1440,6 +1467,7 @@ mod wide_tiles_audit {
                 .iter()
                 .chain(SUN_TILE_PACK)
                 .chain(WATER_TAPS)
+                .chain(RAW_REFLECTIONS)
                 .chain(WIDE_TILES[..i].iter().map(|t| &t.code))
             {
                 if (c.len, c.fnv) == (other.len, other.fnv) {

@@ -2332,8 +2332,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             Some((texture.clone(), format))
         });
         let combining = masks.is_some();
+        let vtc = view_to_clip(planes, fov, render[0] as f32 / render[1].max(1) as f32, depth_inverted);
         let guides = with_rr_masks(masks.unwrap_or_default(), || {
-            crate::rr::gather(list, render, ctx.flags, color_res.as_ref(), depth_res.as_ref())
+            crate::rr::gather(list, render, ctx.flags, color_res.as_ref(), depth_res.as_ref(), vtc.as_ref())
         });
         // Only the conversion reads the transparency texture. SR retains
         // the original reactive input even if RR creation or evaluation fails.
@@ -2345,11 +2346,12 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 crate::cardzones::own(list, "layer: DLSS Ray Reconstruction");
                 let map = Map { params: feature.params as *mut Params, layout: ngx.layout };
                 let wtv = guides.view.map(|v| v.world_to_view);
-                let vtc = view_to_clip(planes, fov, render[0] as f32 / render[1].max(1) as f32, depth_inverted);
                 let rr_reset = reset || crate::rr::switching(true);
                 let generated = guides.reactive.as_ref().map(Interface::as_raw);
                 let title = if combining { generated.or(reactive) } else { reactive };
-                let rr_reactive = bias_mask::for_dispatch(true, title, generated);
+                // Raw reflections come with a picture of ours and without a mask: it would keep their noise.
+                let rr_reactive = if guides.color.is_some() { None } else { bias_mask::for_dispatch(true, title, generated) };
+                let color = guides.color.as_ref().map_or(color, Interface::as_raw);
                 let result = {
                     let _held = lock();
                     evaluate_with_history(&feature.last_evaluated, dispatch, rr_reset, |reset| {
@@ -2400,7 +2402,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                             }
                         }
                     }
-                    crate::rr::took(true);
+                    crate::rr::took(true, render);
                     crate::rr::eval_succeeded();
                 }
             } else {
@@ -2481,7 +2483,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             list.hold(Box::new(feature));
             evaluated_reset = result.map_err(|result| once_failed("evaluating", result)).ok();
             if evaluated_reset.is_some() {
-                crate::rr::took(false);
+                crate::rr::took(false, render);
             }
         }
 

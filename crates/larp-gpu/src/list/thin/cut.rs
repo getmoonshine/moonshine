@@ -200,7 +200,7 @@ impl Kept {
             UPLOAD => self.uploads = true,
             plain_op::BEGIN_QUERY => self.queries += 1,
             // (A time stamp, kind 2, has an end alone.)
-            plain_op::END_QUERY if w[1] != 2 => self.queries = self.queries.saturating_sub(1),
+            plain_op::END_QUERY if w.get(1) != Some(&2) => self.queries = self.queries.saturating_sub(1),
             BARRIER => {
                 let halves = at_slice::<Barrier>(w, 1, w[0] as usize).iter().any(|b| b.flags & 3 != 0);
                 self.open |= halves;

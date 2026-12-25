@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "«Чёткие» сохраняет мелкие детали при масштабировании. Выберите «Мягкие», если мерцают металлические решётки или ткань. «Выкл» даёт более размытую картинку.",
   "16x anisotropic filtering": "Анизотропная фильтрация 16x",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "Сохраняет чёткость дорог, полов и стен под острым углом обзора. «Выкл» использует более низкие уровни самой игры. После изменения часть шейдеров подготавливается заново при следующем запуске.",
+  "Raw reflections": "Необработанные отражения",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "Отражения чётче и полнее, особенно на воде. Немного снижает FPS.",
   "Full-detail reflections": "Отражения в полной детализации",
   "Reflections in water and glass look sharper. Costs some FPS.": "Отражения в воде и стекле чётче. Немного снижает FPS.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "Уменьшите значение, чтобы показывать меньше дальних объектов и повысить FPS.",

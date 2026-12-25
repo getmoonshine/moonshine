@@ -12343,12 +12343,14 @@ impl<'a> Lower<'a> {
         static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
         let mode = MODE.get_or_init(|| {
             let Ok(raw) = std::env::var("LARP_PROMOTE_TABLE_SRVS") else {
-                // Moonshine (`LARP_LEAN_DRAWS=1`): compute alone. Binding a draw's views to its root one by one took some
-                // 9 of the 58 ms a frame its translation has (4.31's sampler), to spare its shaders a load each.
+                // Moonshine (`LARP_LEAN_DRAWS`, `0` turns it off): compute alone. Binding a draw's views to its root one by
+                // one took some 9 of the 58 ms a frame its translation has (4.31's sampler), to spare its shaders a load
+                // each. On by itself since 4.84: it had to be asked for (`1`), and only the game was asked. What Prepare
+                // Shaders made was then under another key than the game's, and never found.
                 // `LARP_LEAN_COMPUTE=1`: nor compute's (some 7 of its 33 ms), but for the programs whose replacements
                 // name their promoted views (`shaders/replace/*.tsrvs`).
                 let asked = |name| std::env::var(name).is_ok_and(|v: String| v.trim() == "1");
-                return match (asked("LARP_LEAN_DRAWS"), asked("LARP_LEAN_COMPUTE")) {
+                return match (env_switch_on("LARP_LEAN_DRAWS"), asked("LARP_LEAN_COMPUTE")) {
                     (true, true) => Mode::Hashes(NAMED_VIEWS.to_vec()),
                     (true, false) => Mode::Cs,
                     (false, _) => Mode::All,
@@ -15509,6 +15511,63 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
+    /// Where a reflection's ray pre-pass looks into the title's table of 128 x 128 for a pixel ([`super::by_hash`]'s
+    /// raw reflections, whose rules keep the full x and y << 7 here): by the layer's number for the frame another place
+    /// each frame, by 0 the title's. Only at the exact patched BFI sites, so no other bitfield insert is touched. (Fidelity
+    /// by 808squigg, by way of Anachronic 1.0.1-rc.1; GPL-3.0-or-later.)
+    fn reflection_texel(&mut self, inst: &Inst, x: V, shifted_y: V, stock: V) -> V {
+        if !matches!(
+            (super::by_hash::current_hash(), inst.machine.offset, inst.machine.words.as_slice()),
+            (0x7168_dd78_1ca7_efb9, 0x1980, [0xD54A_001A, 0x0466_34FF, 0x3f80])
+                | (0xfd83_93c7_f4e0_e3da, 0x1930, [0xD54A_0012, 0x0446_24FF, 0x3f80])
+                | (0x0494_59e0_c78e_0d50, 0x67c, [0xD54A_001F, 0x046A_36FF, 0x3f80])
+                | (0x1127_6d0c_8bbe_180a, 0x734, [0xD54A_0027, 0x044E_28FF, 0x3f80])
+        ) || self.x.native.stage != HwStage::Cs
+            || self.user_first() != 0
+        {
+            return stock;
+        }
+        // The root constant itself: the programs write over s7 before the lookup.
+        let Some(param) = self.x.native.layout.iter().position(|p| p.root == RootType::Constants && p.user_data == 6 && p.sgprs >= 2) else {
+            return stock;
+        };
+        let Val::I32(seed) = self.user(param, 1) else {
+            return stock;
+        };
+        // xxHash32 over three little-endian u32s. The pass keeps its slice of the table, only the 14-bit texel changes.
+        let c = self.cur;
+        let m = &mut self.s.m;
+        let seven = m.i32(7);
+        let y = m.bin(c, Bin::LShr, shifted_y, seven);
+        let mut h = m.i32(374_761_393 + 12);
+        let p3 = m.i32(3_266_489_917);
+        let p4 = m.i32(668_265_263);
+        let (left, right) = (m.i32(17), m.i32(15));
+        for word in [x, y, seed] {
+            let term = m.bin(c, Bin::Mul, word, p3);
+            h = m.bin(c, Bin::Add, h, term);
+            let a = m.bin(c, Bin::Shl, h, left);
+            let b = m.bin(c, Bin::LShr, h, right);
+            h = m.bin(c, Bin::Or, a, b);
+            h = m.bin(c, Bin::Mul, h, p4);
+        }
+        for (shift, multiplier) in [(15, 2_246_822_519), (13, 3_266_489_917)] {
+            let shift = m.i32(shift);
+            let high = m.bin(c, Bin::LShr, h, shift);
+            h = m.bin(c, Bin::Xor, h, high);
+            let multiplier = m.i32(multiplier);
+            h = m.bin(c, Bin::Mul, h, multiplier);
+        }
+        let sixteen = m.i32(16);
+        let high = m.bin(c, Bin::LShr, h, sixteen);
+        h = m.bin(c, Bin::Xor, h, high);
+        let mask = m.i32(0x3fff);
+        let index = m.bin(c, Bin::And, h, mask);
+        let zero = m.i32(0);
+        let enabled = m.cmp(c, pred::NE, seed, zero);
+        m.select(c, enabled, index, stock)
+    }
+
     fn integer(&mut self, inst: &Inst, name: &'static str) -> Result<V, Why> {
         let c = self.cur;
         let s = |l: &mut Self, k| l.src(inst, k);
@@ -15615,7 +15674,8 @@ impl<'a> Lower<'a> {
                 let nm = self.s.m.bin(c, Bin::Xor, m, ones);
                 let x = self.s.m.bin(c, Bin::And, m, a);
                 let y = self.s.m.bin(c, Bin::And, nm, b);
-                self.s.m.bin(c, Bin::Or, x, y)
+                let stock = self.s.m.bin(c, Bin::Or, x, y);
+                self.reflection_texel(inst, b, a, stock)
             }
             "v_max_i32" | "v_min_i32" | "v_max_u32" | "v_min_u32" => {
                 let (a, b) = (s(self, 0)?, s(self, 1)?);
@@ -18808,6 +18868,9 @@ impl<'a> Lower<'a> {
         for (phi, incoming) in std::mem::take(&mut self.counters).into_values() {
             self.s.m.set_phi(phi, incoming);
         }
+        if let Some(stop) = self.abort.filter(|_| self.s.threads.is_some() && self.s.mesh.is_none()) {
+            self.s.m.stops_leave_loops(stop);
+        }
         Ok(())
     }
 
@@ -19905,8 +19968,10 @@ pub(super) mod int_image_load_tests {
                     let p = ir::build(&native.code, native.wave64, native.vgprs).unwrap();
                     let emit = |limit, report| emit_with_limits(&native, &p, limit, report);
                     let original = with_facts(TranslatorFacts::default(), || emit(3, false));
-                    // Loop shaping funnels ordinary aborts through one return.
-                    let shaped = std::env::var("LARP_LOOP_SHAPE").is_ok_and(|v| v.trim() == "1");
+                    // Loop shaping funnels ordinary aborts through one return. A stop that leaves its loop and not the
+                    // program needs none (`bitcode/loops/stops.rs`).
+                    let shaped = std::env::var("LARP_LOOP_SHAPE").is_ok_and(|v| v.trim() == "1")
+                        || std::env::var("LARP_LOOP_STOPS").map_or(true, |v| v.trim() != "0");
                     assert_eq!(decode(&original).returns, if shaped { 1 } else { 2 });
                     for limit in [1, 3] {
                         for join_edges in [false, true] {

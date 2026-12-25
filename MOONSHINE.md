@@ -1,4 +1,4 @@
-# Moonshine 4.83
+# Moonshine 4.87
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -19,6 +19,95 @@ Both are from Jaxe 2026.12.24.2 (GPL-3.0-or-later, github.com/JaxeMaster/Jaxe), 
 - **Radeon safe mode** (off; Settings, Game, Fixes; `LARP_RADEON_SAFE=1`). Leaves out four draws that Radeon cards were seen to stop at or to draw wrongly
   (`vendor.rs`, `RADEON_LEFT_OUT`). The dots of weapon sights go missing with it, so it is for those whose game crashes.
 
+## New in 4.87
+
+- **No more grain in the shadow under moving cars and people** (`larp-gpu`, `grain.rs`; `shaders/replace/34fb51b8a0312e82`; "Smooth moving shadows", `calm_shadows`, `LARP_CALM_SHADOWS=0` without). It was seen under an ambulance at
+  dusk, in 4.86 with Clear picture. It is older: a clip of 12 December, with plain Vodka, has it under every car that drives, and none under those that stand.
+  - Where it comes from: the game makes the soft shadow right under things from eight depth samples for every second pixel, other ones each frame (`CS_ScreenSpaceBentConesCheckerboard`), and leaves it to the pass behind it to make it
+    smooth, which takes the mean of up to sixteen frames (`CS_ScreenProbes_TemporalResolve_ReflectiveCaustics`). Where that shadow changes, and in a wide zone around, it keeps one frame, so that a shadow does not trail behind its car.
+    A console's upscaler blurs what is left. DLSS, FSR and XeSS take it for detail.
+  - What is done: there the light is taken from twelve pixels around too, of the same surface, in place of the frames that are missing. Not their plain mean, which wiped out what a normal map draws: a plane through light over
+    tilt, so what follows the tilt of the surface stays, and what does not goes. What has eight frames or more is as before.
+  - On a scene of our own (a box on wheels that drives past, one that stands; the game's pass against ours on Direct3D 12 on a processor): off by 0.048 from a smooth shadow before, 0.030 now, of which the reference's own grain is a good
+    part; the still road 0.0033 and 0.0034. With the switch off nothing differs by more than 0.00002.
+  - Not with the game's own upscaler (the presets of Series X and PS5), which blurs it itself, and not while Ray Reconstruction cleans.
+  - Nobody has seen it in the game yet, and what it costs the card is not measured. It shows at once, so F10 can tell.
+- **A pixel that is not a number no longer spreads** in the same pass: put in by hand, 40 of them were 713 after nine frames, through the history. Now they are gone in the frame they come in.
+
+## New in 4.86
+
+All of it is off unless asked, or a picture fault less. No preset turns any of it on: presets keep the game's own look. None of it was seen in the game yet.
+
+- **Why Darner looks clearer.** Not by its shaders for the light, and not by DLSS 5, which it has off. It starts the game with six of the game's own screen filters left out (`apps/darner/src/picture.rs`,
+  `EFFECTS`): the dark top, bottom and sides, a texture over the whole picture, the vignette, the one for aiming and speed, lens flares, and depth of field. The game's last pass draws the same picture in both forks: on 400
+  scenes of random textures and numbers (Direct3D 12 on a processor, against the game's own program) neither differs from it by day. (By night ours presses white lamps down, on purpose.)
+- **Clear picture** (Settings, Graphics, Effects, in Custom alone): one switch over those six (`pictureFilters`), each with a switch of its own below. The shadows and lights of the game stay as they are.
+  A PC preset made while it is on starts with the game's own look all the same (`pcStart`), and in every preset the two new switches below are held at the game's.
+- **Dark screen edges can be left out without square blocks, and at once** (`larp-gpu`, `screen_effects.rs`; `dark_edges`, `LARP_DARK_EDGES`). To 4.85 they were taken out of the game's own programs, of the last pass and of the
+  grid of local exposures it reads. Our version of the pass was not used then, blocks could show in the sky, and some shaders had to be made again. Now the pass does it by itself, from a word the game's program does not have. The
+  grid stays as it is, is looked up by the colour it was made of (Darner's finding), and what the edges did to it goes out again. Against the game's own program on a scene that never had edges, ours
+  is off by 0.000002 on average. Darner leaves them in what it finds. With edges as strong as it reads them in the data of the night (the top at a tenth), the top
+  of the picture is 0.28, 0.41 on a scene that never had any, 0.41 in ours and 0.47 in Darner's.
+- **Screen overlay** and **Lens flare** (`screen_overlay`, `LARP_SCREEN_OVERLAY`; `lens_flare`, `LARP_LENS_FLARE`), new, both at once. The flares go by a modifier of the game's own, `PhotoMode_LensFlaresMin`, put on each frame at one call
+  (`apps/larp`, `lens_flare.rs`; title+0x494dcb). Both from Darner v2026.12.24.04 (GPL-3.0-or-later). The game's other versions of its last pass (with film grain, two gradings at once, or motion blur kept apart) keep the edges and the
+  overlay, as in Darner; none was drawn with in a drive of 3,255 frames.
+- **Four picture faults less**, all of them Darner's finds or fixes in the same programs (`shaders/replace`, GPL-3.0-or-later):
+  - Square blocks in the shadows of lamps (`4e816e1ef600ddcf`). The console looks at a tile's 64 pixels at once, a PC's card at 32, and each half judged the tile by itself. The halves are joined now.
+  - Black squares on the ground at some sizes, those whose width is not a multiple of 128: 3440x1440, or 2560x1440 with DLSS Quality (`e4a9f58e3acfcf7b`).
+  - Single pixels that are not a number, which grow into blocks over the next frames (`2dc364df5d3278b8`, `940c2635dc1312f4`, `f0c91b4d2578f5bf`). The console's multiply gives 0 for 0 times anything.
+  - Blocks in pools and shallow water (`water_transmission.hlsli`): by GCSC666 for Darner, after GIMZZY's in funk-larp 1.5.2.
+- **No stains from raw reflections** (`34fb51b8a0312e82`; `rr/raw.rs`, `mixes_history`). Where a surface stops having rays of its own, the game mixes in what was there the frame before. With raw reflections that is a single
+  bright ray, which then stays. While they are raw only what the game's probes left is mixed in. Darner does it always. With the game's own reflections it stays as on a console.
+- **DLSS 5, for those who turn it on in Custom, starts as in Darner**: local tone 100% (0% before, which left out most of what it does to the light) and the automatic mask off.
+- **A card that can't run the game is told so first** (`launcher/src/unsupported-card.ts`): on the setup page, above its steps, before half an hour of shaders. It goes by the card's name: GTX, GT and MX, Radeon RX 5000 and older,
+  Intel's UHD and Iris. The game's lighting needs ray tracing of tier 1.1, and nothing is stopped by the message.
+- The other shaders both forks rewrote were compared one by one (96 files; 35 now do the same line for line). Of the rest ours also work on very wide pictures (9 bits for a tile's place) and refuse rays that begin behind their
+  start, and almost everywhere they take as many instructions or fewer: nothing there would make Moonshine faster.
+
+## New in 4.85
+
+- **Raw reflections are as bright as the game makes them** (`larp-gpu`, `rr/energy.rs`). The game lets bright rays weigh less when it takes the mean of its reflections. In their raw form it does not take that mean,
+  NVIDIA's model does, and a plain one: about twice as bright on a floor that mirrors something bright, with sparks. A pass right behind the game's now scales each pixel's own ray by the weight the game would give
+  it. On textures of our own, with one ray in eight at 100 and the rest at 0.1, the plain mean is 12.6, the game's 0.255, and the pass comes within an eighth of the game's. From Darner v2026.12.24.04
+  (GPL-3.0-or-later). There the words of the rays say which pixels have one; here the sign of the resolve's own distances does. Nobody has seen it in the game yet. The log says `raw reflections: as bright as the
+  title makes them`, or why not, and what the game's blur behind it reads.
+- **A list of the game's that grows too long no longer writes over other memory** (`apps/larp/src/record_guard.rs`; `LARP_RECORD_GUARD=0` without). The game works out the size of some of its lists in 32 bits and
+  keeps 16 of them (title+0x4DA2EB0). Past 65,504 bytes such a list believes it is a few bytes long, and what comes next lands 64 KB below it: a crash later, somewhere else. Now the oldest half of the list goes
+  before that. From Darner, which found it (GPL-3.0-or-later). The log says when it had to.
+- **The shader folder is no longer called damaged when it is not** (`pcsetup.rs`, `SHADER_PACK_SHA256`). System and every log said "One or more files differ from the bundled shader pack" from 4.29 on, in every
+  public version too: the number the folder is compared with was not counted again when shaders of ours joined the list. A test goes by the list now.
+- **A long session writes a smaller log** (`stages.rs`, `said`): after a quarter of an hour the five lines that came every second come every tenth. A game left open for a night (8 h 40 min) wrote 70 MB.
+
+## New in 4.84
+
+- **Presets share what is ready.** The list of shaders known to be on the disk (`pipeline/manifest.rs`) had an identity that counted the preset's name, its resolution and ten other things no
+  shader knows of. So every preset had a list of its own, and the first start with it went through 85,000 pipelines again: 56 to 63 s until all were ready, against 11 s with the list
+  (logs of 24 and 25 December, RTX 5060, Ryzen 9 5900X). They all use one list now. The first start after an update still takes the long way once.
+- **Black squares in sun shadows** (`larp-shader`, `emit/bitcode/loops/stops.rs`; `LARP_LOOP_STOPS=0` without). A lane stopped in a loop left the program, and NVIDIA's driver could then leave
+  lanes out behind the loop. It leaves the loop now. From Anachronic 1.0.1-rc.1 (GPL-3.0-or-later), which saw it on an RTX 4090 with driver 621.47. We never saw it ourselves.
+- **A rare stop a few seconds after the start** (`apps/larp/src/loading_frame.rs`; `LARP_LOADING_GUARD=0` without). From Anachronic too, which counted it in 2 of 243 starts.
+- **"Prepare shaders" prepares the shaders the game asks for.** Since 4.36 the launcher asked for lean drawing stages (`LARP_LEAN_DRAWS=1`) only when it started the game. So the button made 25,752 shaders
+  under other names, in four and a half minutes, and the game made its own again. Our mistake, and in every public version up to 1.0.4. The engine has them on by itself now, and the launcher hands its rules
+  to both (`ENGINE_RULES`, `process/environment.rs`).
+- **Raw reflections** (off; Settings, Graphics, Image quality, and F10, for Custom with DLSS and Ray Reconstruction; `raw_reflections`, `LARP_RAW_REFLECTIONS`). The game traces a reflection for some of the
+  pixels, fills the rest from around them, mixes in earlier frames and blurs. NVIDIA's model then cleans what is smooth already. With the option every pixel has a ray of its own and the model gets it as it was
+  traced (`apps/larp`, `gi_ultra.rs`; `larp-gpu`, `rr/raw.rs`; eight programs, `by_hash/raw_reflections.rs`). While Ray Reconstruction does not take the frames the game cleans them itself, at that size.
+  Glass is left to the game. The way is Fidelity's, by 808squigg, by way of Anachronic 1.0.1-rc.1 (LITH); the places in the game are from Foxhound's Beer and sov87's larp-rt-ultra (all GPL-3.0-or-later).
+  Vodka 0.9.1 has an option of this name that works another way.
+- **Ray Reconstruction knows how far away a reflection is** (`rr/hit.rs`; `LARP_RR_HIT=0` without). It wants that to follow reflections as the camera moves. It got the distance of the mirror from the eye instead,
+  as in Vodka up to 0.9.0: another texture of the same program. Now it gets the ray's length, kept right behind the program that uses it last, and the same for water, which had none.
+- **Bright surfaces keep their earlier frames under Ray Reconstruction** (`rr/convert.rs`). Everything bright was marked as something to trust the present frame for, so sunlit walls and car paint stayed noisy.
+  Only a pixel far brighter than those around it is marked now (larp-more-better's rule, by way of Vodka 0.9.1). With raw reflections nothing is marked, as the mark would keep their noise, and the model gets
+  the picture without values that are no light (not a number, infinite): one of those stays in its history and spreads (after Vodka 0.9.1).
+- **Two story missions no longer end the game** (`larp-loader`, `script_guard.rs`; `LARP_SCRIPT_GUARD=0` without): one as its console game starts, one as something is looked for. From Vodka 0.9.2, after the
+  LinkoArts fork and clancy-larp by ka1qux. Whether the first can be finished then is not known.
+- **The desktop shortcut is called Moonshine** (Settings, Launcher; `launcher/src-tauri/src/shortcut.rs`). The launcher said it made one of that name, but it was called VODKA, and where Vodka's own launcher had
+  one already it made none. One of ours under the old name goes when the new one is made; Vodka's stays.
+- **The engine's and the launcher's own tests run here now**, under Wine, with Microsoft's shader compiler and Direct3D 12 on a processor (vkd3d-proton, Mesa's llvmpipe): some 5,000 of them. They found the
+  shortcut, and that four files of the shader translator were missing from the list the shader cache goes by (`larp_shader::sources`): a change in one of them alone would have reached nobody's stored shaders.
+- **Calm loading screens** (`boost.rs`, `rest_until`; `LARP_CALM_LOADING=0` without). Where no rate was set they ran at 700 to 1,000 frames a second. They run at 60 now. The map, menus and the world are not touched.
+- **Home says how the last run went** with the preset in use, and offers a lighter one where the card had too little memory for it (`lastRun` in `sessions.ts`).
+
 ## Presets
 
 PC Low, Medium, High and Ultra (`pcEdit` in `launcher/src/consoles.ts`, new in 4.67) are for cards of 6, 8, 12 and 16 GB: upscaling, frames generated 2x
@@ -31,7 +120,7 @@ what is publicly known about each console, not measured against one. PC is the p
 ## In the game
 
 - **Boot screen:** the system's letter, "Booting Series S", a line about what it is up to (`larp-overlay/src/busy.rs`) and one bar, only while the game itself waits (`LARP_HIDE_PIPELINE_BANNER=1` hides it).
-- **F9:** frame rate and 1% low. Top middle at first; the place can be changed.
+- **F9:** frame rate and 1% low. Top middle at first; the place can be changed. The same switch is in F10 under Display, Overlays (`panel_show`, new in 4.84). Either way it stays as it was left.
 - **F10:** a preset has controls, key bindings, brightness and the counter. PC has every setting. Both can exit the game.
 - **Trees:** every distance of a frame (where models are left out, where stand-ins and flat trees take over, how fine a model is) comes from the
   game's Object distance. "Tree and vehicle distance" multiplies that one number while they are worked out, so they all go out together; small models
@@ -155,9 +244,9 @@ Controllers from Vodka 0.9.2, in 4.38 (F10 > Controller and DualSense, on every 
 
 From Vodka 0.9.2, in 4.37: a readback waits for the shader writes before it.
 
-`LARP_LEAN_COMPUTE=1` (off, new in 4.36, not proven): the same for compute, but for the four programs whose replacements name their promoted views. Only with `LARP_LEAN_DRAWS=1`.
+`LARP_LEAN_COMPUTE=1` (off, new in 4.36, not proven): the same for compute, but for the four programs whose replacements name their promoted views. Not with `LARP_LEAN_DRAWS=0`.
 
-`LARP_LEAN_DRAWS=1` (new in 4.35; asked for by the launcher since 4.36: 41.2 FPS and 28.5 at the 1% low with it, 39.9 and 26.0 without): drawing stages take their table views from the lists alone and no longer from the root as well; compute stays as it is. The binding took some 9 ms of the translators' ~130 ms a frame (4.31's sampler), spread over their threads. The same as `LARP_PROMOTE_TABLE_SRVS=cs`. Changes the shader cache's key.
+`LARP_LEAN_DRAWS` (on by itself since 4.84, `0` without; new in 4.35, and from 4.36 to 4.83 asked for by the launcher when it started the game: 41.2 FPS and 28.5 at the 1% low with it, 39.9 and 26.0 without): drawing stages take their table views from the lists alone and no longer from the root as well; compute stays as it is. The binding took some 9 ms of the translators' ~130 ms a frame (4.31's sampler), spread over their threads. The same as `LARP_PROMOTE_TABLE_SRVS=cs`. Changes the shader cache's key.
 
 `LARP_DRAW_FIRST=1` (new in 4.33, off since 4.35, it changed nothing): a translator that is waited for runs at highest priority, and the title's own threads get above normal at most (before only with 12 logical processors and fewer).
 

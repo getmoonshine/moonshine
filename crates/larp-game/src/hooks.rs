@@ -493,6 +493,60 @@ pub struct RainHeightRange {
     pub range_at: usize,
 }
 
+/// A place in the title's code a hook relies on without changing it, with
+/// its bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct Code {
+    pub rva: usize,
+    pub bytes: &'static [u8],
+}
+
+/// The title's record sets, whose 16-bit capacity overflows (`apps/larp`
+/// `record_guard.rs`, from Darner).
+///
+/// A set is 0x30 bytes; its records lie at the top of its buffer, the
+/// newest first, each with its size and type in its bytes +0xE and +0xF
+/// (type 0 is a dead record). The set grows with a capacity computed in 32
+/// bits but stored in 16 ([`Self::grow_cap_store`]), so a set whose records
+/// pass 0xFFE0 bytes gets a capacity of a few bytes and the next pushes write
+/// about 64 KiB below its buffer. Type-0x1A records are never dropped by the
+/// compaction's dedup ([`Self::dedup_keep`]), so a set of them holds every
+/// one pushed since its last clear.
+#[derive(Debug, Clone, Copy)]
+pub struct RecordSetGuard {
+    /// The type-0x1A pusher `(set, a2, a3, a4) -> record` (rcx the set),
+    /// whose entry is hooked: `push r14, rsi, rdi, rbx; sub rsp, 28h`.
+    pub pusher: Function,
+    /// The rest of its start: `mov r14, r9; mov rbx, r8; mov r8b, 1Ah; mov
+    /// r9b, 20h; mov rsi, rcx; call` (the generic push).
+    pub pusher_body: Code,
+    /// Its only call site (`call` the pusher).
+    pub pusher_call: CallSite,
+    /// The title's record kill `(record)`: marks it dead (type 0), or
+    /// releases it when its flag 0x1000 says so; its start in two pieces,
+    /// then the release branch's `mov rsi, rcx; call`.
+    pub kill: Code,
+    pub kill_clear: Code,
+    pub kill_release: Code,
+    /// The title's compaction `(set)`: drops the dead records and moves the
+    /// live ones together; its prologue.
+    pub compact: Code,
+    /// The grow's `mov [r14+8], rbx; mov [r14+28h], di`: the 16-bit store
+    /// of the new capacity (the bug).
+    pub grow_cap_store: Code,
+    /// The dedup's `cmp bl, 1Ah; je` (keep): type-0x1A records stay.
+    pub dedup_keep: Code,
+    /// In the set: the buffer (pointer), the record count, the bytes used
+    /// and the capacity (u16 each).
+    pub base_at: usize,
+    pub count_at: usize,
+    pub used_at: usize,
+    pub cap_at: usize,
+    /// In a record: its size and its type (u8 each).
+    pub record_size_at: usize,
+    pub record_type_at: usize,
+}
+
 /// Fixed instance array and its sole append routine (#2700, @sanleesam #3217).
 #[derive(Debug, Clone, Copy)]
 pub struct InstanceList {
@@ -848,6 +902,30 @@ pub struct GlobalTables {
     /// block (bit 0: written this frame), and the number of blocks.
     pub written: usize,
     pub blocks: usize,
+}
+
+/// The frame of the loading screens, which the title's render thread draws
+/// over and over while its start-up steps run on other threads, and the one
+/// call in it that can ask frame heap 1 for memory before the heap has any.
+/// What goes wrong there and what is done about it is told in
+/// `apps/larp` `loading_frame.rs`.
+#[derive(Debug, Clone, Copy)]
+pub struct LoadingFrame {
+    /// In the frame's function (`loading_screens_render_q`), the call
+    /// `fn(object, u8)` that updates an object one of the start-up steps
+    /// makes; made once the object is there.
+    pub update: CallSite,
+    /// `gctx_constants_apply_marked_q(context)`: puts every group of global
+    /// constants that is marked as changed for the calling thread into the
+    /// context and clears its mark, as the begin of each such frame does;
+    /// without a context or a mark it does nothing.
+    pub apply_marked: usize,
+    /// The mark of the group the update's bind of a global table takes from
+    /// frame heap 1: a bit of the thread's word in the table
+    /// `crate::subrender::Subrender::dirty_words` names.
+    pub marked: u32,
+    /// Offset in the thread's TLS block of its graphics context (a pointer).
+    pub context_at: usize,
 }
 
 /// What describes the title's descriptor tables to the layer
@@ -1264,6 +1342,7 @@ pub struct Hooks {
     pub post_frame_token: Option<Function>,
     pub fence_wait: Option<FenceWait>,
     pub global_tables: Option<GlobalTables>,
+    pub loading_frame: Option<LoadingFrame>,
     pub descriptor_tables: Option<DescriptorTables>,
     pub wcheap: Option<WcHeapWrites>,
     pub upscaler_mode: Option<UpscalerMode>,
@@ -1321,6 +1400,8 @@ pub struct Hooks {
     pub rain_height_range: Option<RainHeightRange>,
     pub instance_list: Option<InstanceList>,
     pub record_room: Option<RecordRoom>,
+    /// The record sets' guard (`apps/larp` `record_guard.rs`).
+    pub record_set_guard: Option<RecordSetGuard>,
     pub speech: Option<Speech>,
     pub spatial_audio_init: Option<SpatialAudioInit>,
     /// Send the mixer's zero-output branch through the stream manager's lock release.
@@ -1594,6 +1675,12 @@ const HOOKS: &[Hooks] = &[Hooks {
             (79, "g-buffer, hair"),
             (82, "g-buffer, last"),
         ],
+    }),
+    loading_frame: Some(LoadingFrame {
+        update: CallSite { rva: 0x4FD_1C39, bytes: [0xE8, 0x52, 0x05, 0x15, 0xFB] },
+        apply_marked: 0x4E3_0830,
+        marked: 8,
+        context_at: 0x12A8,
     }),
     global_tables: Some(GlobalTables {
         // Each begins with four pushes (r15, r14, r13, r12).
@@ -2058,6 +2145,44 @@ const HOOKS: &[Hooks] = &[Hooks {
         first: 0x940_BFF0,
         end_at: 0x957_F170,
     }),
+    record_set_guard: Some(RecordSetGuard {
+        // push r14, rsi, rdi, rbx; sub rsp, 28h.
+        pusher: Function { rva: 0x4E4_E010, entry: &[0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28], rip_relative: &[] },
+        pusher_body: Code {
+            rva: 0x4E4_E019,
+            bytes: &[
+                0x4D, 0x89, 0xCE, 0x4C, 0x89, 0xC3, 0x41, 0xB0, 0x1A, 0x41, 0xB1, 0x20, 0x48, 0x89, 0xCE, 0xE8, 0x63, 0x4D, 0xF5, 0xFF,
+            ],
+        },
+        pusher_call: CallSite { rva: 0x4E4_DF49, bytes: [0xE8, 0xC2, 0x00, 0x00, 0x00] },
+        // push rsi; sub rsp, 20h; movzx eax, word [rcx+0Ch]; test eax, 1000h;
+        // jne (release); and eax, 0EFFFh.
+        kill: Code {
+            rva: 0x4E4_E790,
+            bytes: &[
+                0x56, 0x48, 0x83, 0xEC, 0x20, 0x0F, 0xB7, 0x41, 0x0C, 0xA9, 0x00, 0x10, 0x00, 0x00, 0x75, 0x1A, 0x25, 0xFF, 0xEF, 0x00, 0x00,
+            ],
+        },
+        // mov dword [rcx+8], 0; mov byte [rcx+0Fh], 0; mov [rcx+0Ch], ax.
+        kill_clear: Code {
+            rva: 0x4E4_E7A5,
+            bytes: &[0xC7, 0x41, 0x08, 0x00, 0x00, 0x00, 0x00, 0xC6, 0x41, 0x0F, 0x00, 0x66, 0x89, 0x41, 0x0C],
+        },
+        kill_release: Code { rva: 0x4E4_E7BA, bytes: &[0x48, 0x89, 0xCE, 0xE8, 0xDE, 0x34, 0xF8, 0xFF] },
+        // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 18h.
+        compact: Code {
+            rva: 0x529_6600,
+            bytes: &[0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x18],
+        },
+        grow_cap_store: Code { rva: 0x4DA_2EAC, bytes: &[0x49, 0x89, 0x5E, 0x08, 0x66, 0x41, 0x89, 0x7E, 0x28] },
+        dedup_keep: Code { rva: 0x4E4_E59E, bytes: &[0x80, 0xFB, 0x1A, 0x74, 0xB8] },
+        base_at: 8,
+        count_at: 0x24,
+        used_at: 0x26,
+        cap_at: 0x28,
+        record_size_at: 0xE,
+        record_type_at: 0xF,
+    }),
     record_room: Some(RecordRoom {
         laid_out: CallSite { rva: 0xCB_A720, bytes: [0xE8, 0x4B, 0xDA, 0x00, 0x00] },
         records: 0x77A_E2F8,
@@ -2428,6 +2553,21 @@ pub fn hooks(blake3_hex: &str) -> Option<&'static Hooks> {
 mod tests {
     use super::*;
 
+    /// The call the loading guard stands in for is the one of the update,
+    /// and the tables it reads by name are there.
+    #[test]
+    fn the_loading_frame_calls_the_update() {
+        let h = hooks("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93").expect("the build's entry");
+        let f = h.loading_frame.expect("the build's entry");
+        assert_eq!(f.update.bytes[0], 0xE8, "a direct call");
+        let to = i32::from_le_bytes(f.update.bytes[1..].try_into().unwrap());
+        assert_eq!((f.update.rva + 5).wrapping_add_signed(to as isize), 0x12_2190);
+        assert_eq!(f.marked.count_ones(), 1);
+        let s = h.subrender.expect("the marks' table");
+        assert_eq!((s.tables[s.dirty_words].stride, s.tables[s.dirty_words].by), (4, crate::subrender::By::Slot));
+        assert!(h.heap_events.is_some(), "frame heap 1's cursors");
+    }
+
     #[test]
     fn photo_layout_sites_call_the_same_retail_initializer() {
         let copy = retail().copy_back.unwrap();
@@ -2453,6 +2593,22 @@ mod tests {
         assert_eq!(list.add.entry, [0x56, 0x57, 0x53, 0xB8, 32, 0, 0, 0]);
         assert!(list.add.rip_relative.is_empty());
         assert_eq!(list.end_at - list.first, 47_500 * 32);
+    }
+
+    #[test]
+    fn the_record_guard_places_hang_together() {
+        let r = hooks(retail().blake3)
+            .and_then(|h| h.record_set_guard)
+            .expect("the build's entry");
+        let rel = i32::from_le_bytes(r.pusher_call.bytes[1..].try_into().unwrap()) as i64;
+        assert_eq!(r.pusher_call.bytes[0], 0xE8);
+        assert_eq!((r.pusher_call.rva + 5) as i64 + rel, r.pusher.rva as i64);
+        assert_eq!(r.pusher_body.rva, r.pusher.rva + r.pusher.entry.len());
+        assert_eq!(r.kill_clear.rva, r.kill.rva + r.kill.bytes.len());
+        // `jne short` at kill+0xE.
+        assert_eq!(r.kill.bytes[0xE], 0x75);
+        assert_eq!(r.kill.rva + 0x10 + r.kill.bytes[0xF] as usize, r.kill_release.rva);
+        assert!(r.pusher.rip_relative.is_empty() && (5..=19).contains(&r.pusher.entry.len()));
     }
 
     #[test]

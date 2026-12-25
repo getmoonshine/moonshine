@@ -11,6 +11,7 @@ import { shadersReady } from '../preparation'
 import { compactGpuName, el, isBusyProcess, tx } from '../render'
 import { state } from '../state'
 import { esc } from '../ui'
+import { cannotRun } from '../unsupported-card'
 import { views } from '../views'
 import { refineFailureNotice } from './logs'
 import { importSaveSource, refreshSaveSources } from './saves'
@@ -210,8 +211,16 @@ function shaderStep(): string {
   return step(4, prepared && !issue ? 'done' : status, t('Prepare shaders'), issue || detail, actions)
 }
 
+/** Said before half an hour of shaders, not after it. */
+function noRayTracing(): string {
+  const gpu = state.hardware?.gpu
+  return cannotRun(gpu) ? `<section class="setup-tuned" role="note">${icons.warn}<div><h2>${tx("This graphics card can't run GTA VI")}</h2>
+    <p>${tx('{0} has no hardware ray tracing, and the game needs it for its lighting. Cards that work: any NVIDIA RTX, or a Radeon RX 6000 or newer.', compactGpuName(gpu))}</p></div></section>` : ''
+}
+
 /** What the presets are tuned to, read from this PC. */
 function tuned(): string {
+  if (cannotRun(state.hardware?.gpu)) return ''
   if (state.hardwarePending || !state.hardware) return `<section class="setup-tuned"><div><h2>${tx('Reading your PC')}</h2></div></section>`
   const { vramBytes, displayWidth, displayHeight } = state.hardware
   const pick = consoles.find(c => c.id === suggestedConsole(state.hardware))!
@@ -233,6 +242,7 @@ function pcNote(): string {
 export function renderFirstRunSetup(): string {
   return `<section class="onboarding-card guided-setup" aria-labelledby="setup-title">
     <div class="page-head"><div><h1 id="setup-title">${tx('Set up VODKA')}</h1><p>${esc(firstRunSubtitle())}</p></div></div>
+    ${noRayTracing()}
     <ol class="setup-steps">
       ${pathStep('gameDir', true)}
       ${pathStep('larpExe', state.pathStates.gameDir.state === 'ok')}

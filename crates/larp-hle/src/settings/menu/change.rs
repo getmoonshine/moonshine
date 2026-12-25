@@ -465,6 +465,18 @@ fn commit(s: &mut State, item: Item, index: Pick) {
     }
 }
 
+/// The FPS counter's key was pressed.
+pub(super) fn counter(s: &mut State, on: bool) {
+    flush(s);
+    if let Some(i) = s.opts.iter().position(|o| o.def.key == "panel_show") {
+        let to = s.opts[i].def.choices.iter().position(|c| (c.value == 1.0) == on);
+        change(s, i, to);
+        if s.menu.open {
+            view::refresh(s, Instant::now(), true);
+        }
+    }
+}
+
 pub(super) fn first_person(s: &mut State) {
     if let Some(i) = s.opts.iter().position(|o| o.def.target == Target::FirstPerson) {
         change(s, i, Some(usize::from(!crate::firstperson::on())));

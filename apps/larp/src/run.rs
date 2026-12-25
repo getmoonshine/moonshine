@@ -322,6 +322,16 @@ pub fn run(
             tracing::warn!("parachute mission guard unavailable for this title image");
         }
     }
+    // On unless 0 (Vodka 0.9.2). The handler only counts; the stall observer's thread asks for what to log.
+    if std::env::var("LARP_SCRIPT_GUARD").is_ok_and(|value| value.trim() == "0") {
+        tracing::info!("script guard off");
+    } else if larp_loader::enable_script_guard(&hash, image.base()) {
+        larp_gpu::notices_from(larp_loader::script_guard_notice);
+        tracing::info!("script guard on");
+    } else {
+        tracing::info!("script guard off: not the title image it knows");
+    }
+    larp_loader::report_script_faults(&hash, image.base(), || None);
     larp_loader::log_crashes_to(temp.with_file_name("crashes.log"));
     larp_hle::modules::kernel::report_host_aborts();
     larp_hle::modules::kernel::save_pipelines_on_console_close();
@@ -332,6 +342,7 @@ pub fn run(
     diagnostics();
     // Before any hook: it aims the title's instructions at moved arrays, and a detour's copy of some would not follow.
     crate::subrender::recording_threads(&hash, image.base());
+    crate::loading_frame::install(&hash, image.base());
     bvh_builder(&image, &hash)?;
     crate::hooks::constant_uploads(&hash, image.base());
     crate::hooks::fence_wait(&hash, image.base());
@@ -380,12 +391,17 @@ pub fn run(
     unsafe { crate::batch_contexts::install(&hash, image.base()) };
     crate::hooks::population(&hash, image.base());
     crate::hooks::aim_vignette(&hash, image.base());
+    crate::lens_flare::install(&hash, image.base());
     // SAFETY: this image is mapped for the original hash, before any title thread starts.
     unsafe { gi_ultra::full_reflections(&hash, image.base()) };
+    // SAFETY: as above; no shader is translated before the title makes its first.
+    unsafe { gi_ultra::raw_reflections(&hash, image.base(), rr_at_start) };
+    gi_ultra::say_grid(&hash, image.base());
     crate::hooks::letterbox(&hash, image.base(), image.info().size_of_image as usize);
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::install_instance_list_guard(&hash, image.base(), image.info().size_of_image as usize);
     crate::record_room::install(&hash, image.base());
+    crate::record_guard::install(&hash, image.base());
     // SAFETY: this image is mapped for the original hash, before any title thread starts.
     unsafe { crate::gamecode::install(&hash, image.base()) };
     // SAFETY: this image is mapped for the original hash, before any title thread starts.

@@ -1,8 +1,10 @@
 import { MOONSHINE } from '../../version'
-import { experimentalOverrides } from '../../graphics-presets'
+import { activeConsole } from '../../console-names'
+import { clearPicture, experimentalOverrides } from '../../graphics-presets'
 import { renderPins } from '../../runner-settings'
 import { advancedGroup, advancedGroups, gameTabPathKeys, hdrSliderFields, icons } from '../../controls'
 import { renderSubviewLink } from './links'
+import { settingCopy } from './copy'
 import { groups } from './sections'
 import { settingValue, unlockerRelevant } from '../../render'
 import { LAUNCHER_LANGUAGES, t } from '../../i18n'
@@ -114,16 +116,29 @@ function renderOverlayPlace(): string {
     </div></div></div>`
 }
 
+/** One switch over the six below it. In Custom alone: no preset has it. */
+function renderClearPicture(): string {
+  if (activeConsole()) return ''
+  const { label, description } = settingCopy.clear_picture
+  return `<div class="setting-row" data-row-key="clear_picture">
+    <div class="setting-info"><div class="setting-label-row"><label class="setting-label" for="clear-picture">${tx(label)}</label></div>
+      <p class="setting-desc">${tx(description!)}</p></div>
+    <div class="setting-control-cell"><span class="switch">
+      <input type="checkbox" role="switch" id="clear-picture" aria-label="${tx(label)}"${clearPicture() ? ' checked' : ''}${state.settingsLoaded ? '' : ' disabled'}>
+      <span class="switch-track" aria-hidden="true"></span></span></div></div>`
+}
+
 function fields(keys: string[], filtering = false): string {
   return `<div class="flat-rows">${keys.map(key => {
     if (key === 'rain_fix' && settingValue(key) === 'default') return ''
     if (!filtering) {
       if (hdrSliderFields.includes(key) && settingValue('hdr') !== 'on') return ''
-      if (key === 'panel_scale' && !state.config.launch.perfOverlay) return ''
+      if (key === 'panel_scale' && settingValue('panel_show') !== 'on') return ''
       if (key === 'useMfgUnlocker' && !unlockerRelevant()) return ''
     }
     switch (key) {
       case 'preset': return renderPresetRow()
+      case 'clear_picture': return renderClearPicture()
       case 'console': return renderLaunchFieldRow(consoleField, renderConsoleProfileControl())
       case 'panel_position': return renderOverlayPlace()
       case 'experimental': return renderSubviewLink('experimental')

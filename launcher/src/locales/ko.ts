@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "‘선명하게’는 업스케일링할 때 미세한 디테일을 유지합니다. 철망이나 옷감이 어른거리면 ‘부드럽게’를 선택하세요. ‘끄기’는 더 흐릿하게 보입니다.",
   "16x anisotropic filtering": "16x 이방성 필터링",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "비스듬히 보이는 도로, 바닥, 벽을 선명하게 유지합니다. ‘끄기’는 게임 자체의 더 낮은 수준을 사용합니다. 변경하면 다음 시작 시 일부 셰이더를 다시 준비합니다.",
+  "Raw reflections": "원본 반사",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "특히 물의 반사가 더 선명하고 풍부해집니다. FPS가 조금 낮아집니다.",
   "Full-detail reflections": "전체 디테일 반사",
   "Reflections in water and glass look sharper. Costs some FPS.": "물과 유리의 반사가 더 선명해집니다. FPS가 조금 낮아집니다.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "이 값을 낮추면 멀리 있는 물체가 적게 표시되어 FPS가 높아집니다.",

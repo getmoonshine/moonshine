@@ -106,6 +106,9 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_MIP_BIAS",
     "LARP_KEPT_MIPS_MB",
     "LARP_DSTORAGE_CACHE_GB",
+    "LARP_RADEON_SAFE",
+    "LARP_PLAY_AS",
+    "LARP_BOOST_FPS",
 ];
 
 /// A `LARP_*` variable (its name in upper case) the launcher owns: cleared before each launch
@@ -269,6 +272,17 @@ fn build_for_adapter(
     };
     child.env("LARP_SHADER_REPLACE", dir);
     let launch = &config.launch;
+    // Moonshine: the rules turned off, for the game and for Prepare Shaders alike. Some of them are part of a shader's
+    // key: one made under other rules than the game's is one the game never asks for.
+    for key in config::ENGINE_RULES {
+        if crate::edition::engine_off(launch, key) {
+            child.env(key, "0");
+        }
+    }
+    // Two of the adopted ones choose a shader.
+    for key in ["LARP_CALM_ROAD", "LARP_LEAVES"] {
+        child.env(key, if crate::edition::engine_off(launch, key) { "0" } else { "1" });
+    }
     if kind == Kind::Shaders {
         // Match the screen effects selected during play without requiring a writable profile.
         if paths.data_dir.is_absolute() {
@@ -527,11 +541,6 @@ fn build_for_adapter(
     }
     for key in config::ENGINE_ADOPTED {
         child.env(key, if crate::edition::engine_off(launch, key) { "0" } else { "1" });
-    }
-    for key in config::ENGINE_RULES {
-        if crate::edition::engine_off(launch, key) {
-            child.env(key, "0");
-        }
     }
     // A console runs as it is meant to: a test left on in the profile it was made from is not for it.
     let console = crate::edition::console(&config.active_profile);

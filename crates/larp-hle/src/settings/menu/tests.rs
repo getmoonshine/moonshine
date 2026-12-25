@@ -623,9 +623,9 @@ neural_rendering_preset = B
     assert_eq!(nr::style(), nr::STYLE_NATURAL);
     assert_eq!(nr::strength(), 1.0);
     assert_eq!(nr::detail(), 1.0);
-    assert_eq!(nr::local_tone(), 0.0);
+    assert_eq!(nr::local_tone(), 1.0);
     assert_eq!(nr::skin_detail(), -1.0);
-    assert!(nr::auto_mask());
+    assert!(!nr::auto_mask());
     assert_eq!(nr::preset(), nr::PRESET_AUTO);
     std::fs::remove_file(s.path).unwrap();
 }
@@ -1381,16 +1381,16 @@ fn panel_edits_preview_before_save_round_trip_and_reset() {
     let text = "[picture]\n; keep\npanel_position = default\nmenu_scale = default\noverlay_opacity = default\n";
     std::fs::write(&s.path, text).unwrap();
     let state = || (overlay::panel_position(), overlay::menu_scale(), overlay::overlay_opacity());
-    let defaults = (TopLeft, 100, 80);
+    let defaults = (TopCenter, 100, 80);
     assert_eq!(state(), defaults);
     let now = Instant::now();
     for (key, action, saved, expected) in [
-        ("panel_position", Action::Step(1), "top-right", (TopRight, 100, 80)),
-        ("panel_position", Action::Fraction(1.0), "top-center", (TopCenter, 100, 80)),
-        ("menu_scale", Action::Fraction(0.125), "80%", (TopLeft, 80, 80)),
-        ("menu_scale", Action::Fraction(1.0), "115%", (TopLeft, 115, 80)),
-        ("overlay_opacity", Action::Fraction(0.0), "40%", (TopLeft, 100, 40)),
-        ("overlay_opacity", Action::Step(1), "85%", (TopLeft, 100, 85)),
+        ("panel_position", Action::Fraction(0.0), "top-left", (TopLeft, 100, 80)),
+        ("panel_position", Action::Fraction(0.25), "top-right", (TopRight, 100, 80)),
+        ("menu_scale", Action::Fraction(0.125), "80%", (TopCenter, 80, 80)),
+        ("menu_scale", Action::Fraction(1.0), "115%", (TopCenter, 115, 80)),
+        ("overlay_opacity", Action::Fraction(0.0), "40%", (TopCenter, 100, 40)),
+        ("overlay_opacity", Action::Step(1), "85%", (TopCenter, 100, 85)),
     ] {
         assert!(file::default_text().contains(&format!("{key} = default\n")));
         select(&mut s, Tab::Display, Item::Option(key));

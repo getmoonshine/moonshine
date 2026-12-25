@@ -164,6 +164,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "«Nítida» conserva los detalles finos al reescalar. Elige «Suave» si las rejillas metálicas o las telas parpadean. «Desactivado» se ve más borroso.",
   "16x anisotropic filtering": "Filtrado anisotrópico 16x",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "Mantiene nítidos las carreteras, los suelos y las paredes vistos en ángulo rasante. «Desactivado» usa los niveles del propio juego, más bajos. Tras un cambio, algunos shaders se vuelven a preparar en el siguiente inicio.",
+  "Raw reflections": "Reflejos sin filtrar",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "Reflejos más nítidos y completos, sobre todo en el agua. Cuesta algunos FPS.",
   "Full-detail reflections": "Reflejos a todo detalle",
   "Reflections in water and glass look sharper. Costs some FPS.": "Los reflejos en el agua y el cristal se ven más nítidos. Cuesta algunos FPS.",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "Reduce este valor para mostrar menos objetos lejanos y mejorar los FPS.",

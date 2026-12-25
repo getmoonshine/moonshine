@@ -11,17 +11,17 @@ export type Group = [string, string[]]
 export const groups: Partial<Record<SettingsTab, Group[]>> = {
   graphics: [
     ['Preset', ['preset', 'console']],
-    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction']],
+    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction', 'raw_reflections']],
     ['Frame generation', ['frame_generation', 'frame_generator', 'useMfgUnlocker']],
     ['Input delay', ['reflex', 'frame_warp']],
     ['Detail', ['texture_detail', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'big_detail', 'crowd_density', 'traffic_density']],
-    ['Effects', ['motion_blur', 'depth_of_field', 'color_filter', 'vignette', 'aim_vignette', 'dark_edges', 'heat_haze']],
+    ['Effects', ['clear_picture', 'dark_edges', 'screen_overlay', 'vignette', 'aim_vignette', 'lens_flare', 'depth_of_field', 'motion_blur', 'heat_haze', 'color_filter', 'calm_shadows']],
     ['Experimental', neuralRenderingFields],
   ],
   display: [
     ['Screen', ['display_mode', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'frame_pacing']],
     ['Brightness and HDR', ['gamma', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness']],
-    ['Overlays', ['perfOverlay', 'panel_position', 'panel_scale', 'overlay_opacity', 'panel_key', 'menu_scale', 'perf_alerts', 'hidePipelineBanner']],
+    ['Overlays', ['panel_show', 'panel_position', 'panel_scale', 'overlay_opacity', 'panel_key', 'menu_scale', 'perf_alerts', 'hidePipelineBanner']],
   ],
   controls: [
     ['Mouse', ['nativeAim', 'aimSensitivity', 'sensitivity', 'invertY', 'menuMouse', 'wheelWeaponSwitch']],
@@ -63,7 +63,7 @@ export function settingsSections(definitions: Iterable<Definition>, overrides: r
 // Only When::Start settings must wait for another launch. When::Reset
 // settings can also take effect when the game recreates its renderer.
 export const startOnly = new Set([
-  'resolution', 'hdr', 'depth_of_field', 'vignette', 'aim_vignette', 'dark_edges',
+  'resolution', 'hdr', 'depth_of_field', 'vignette', 'aim_vignette',
   'heat_haze', 'reflection_quality', 'rt_local_shadows', 'prompts', 'texture_sharpness',
-  'anisotropic_filtering', 'full_reflections',
+  'anisotropic_filtering', 'full_reflections', 'raw_reflections',
 ])

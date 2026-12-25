@@ -91,7 +91,8 @@ fn empty_config_has_the_windows_wire_defaults() {
             "weatherFix": true, "rainFix": true, "gpuCrashDiagnostics": false, "radeonSafe": false,
             "dsInput": "auto", "dsTriggers": true, "dsTriggerStrength": "strong",
             "dsLightbar": "dynamic", "dsHaptics": true, "dstorageCacheGb": null,
-            "useMfgUnlocker": true, "mfgUnlocker": ""
+            "useMfgUnlocker": true, "mfgUnlocker": "",
+            "engineOff": [], "engineOn": []
         }
     }"#,
     )

@@ -432,13 +432,13 @@ test('PlayStation input uses one localized select and preserves effects while SD
 })
 
 test('Display groups the overlay shortcut with its launch switch and localizes the controls', async () => {
-  const overlay = groups.display.find(([, keys]) => keys.includes('perfOverlay'))[1]
-  assert.deepEqual(overlay.slice(0, 4), ['perfOverlay', 'panel_scale', 'panel_key', 'perf_alerts'])
+  const overlay = groups.display.find(([, keys]) => keys.includes('panel_show'))[1]
+  assert.deepEqual(overlay.slice(0, 4), ['panel_show', 'panel_position', 'panel_scale', 'overlay_opacity'])
   for (const code of languages) {
     const catalog = (await import('../src/locales/' + code + '.ts')).default
     assert.ok(catalog[settingCopy.panel_scale.label], code)
     for (const text of [
-      launchFields.find(field => field.key === 'perfOverlay').description, friendlyDescriptions.panel_scale,
+      friendlyDescriptions.panel_scale,
       settingCopy.panel_key.label, friendlyDescriptions.panel_key, 'Off',
     ]) assert.ok(catalog[text] && catalog[text] !== text, code + ' ' + text)
   }
@@ -1396,4 +1396,13 @@ test('profile labels, dialogs and errors use all 13 catalogs and keep stable opt
     assert.equal(state.profileError('profile-field:bad'), state.profileError('invalid-profile'))
   }
   await setLanguage('en', null)
+})
+
+test('Raw reflections are described the same way in both places and in every language', async () => {
+  const { label, description } = settingCopy.raw_reflections
+  assert.equal(friendlyDescriptions.raw_reflections, description)
+  for (const code of languages) {
+    const catalog = (await import('../src/locales/' + code + '.ts')).default
+    for (const text of [label, description]) assert.ok(catalog[text] && catalog[text] !== text, code + ' ' + text)
+  }
 })

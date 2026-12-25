@@ -6,7 +6,7 @@
  * at the console's resolution inside (720p on Series S, 1440p on the others), with DLSS or the game's own upscaler (TAAU) to the size it puts out. What belongs
  * to the player's screen, hands and overlay is left alone. The profile that was in use keeps all it had.
  */
-import { proSettings, applyPreset, clearPresetHistory, type GraphicsPreset } from './graphics-presets'
+import { pictureFilters, proSettings, applyPreset, clearPresetHistory, type GraphicsPreset } from './graphics-presets'
 import { activeConsole, consoles, pcPresets } from './console-names'
 import { t } from './i18n'
 import { editProfile, profileEditBlocked } from './profiles'
@@ -19,7 +19,7 @@ export { activeConsole, consoles, pcPresets }
 // The player's own: their screen, hands and overlay. Not gamma: it is most of how the world's colours look, and the
 // consoles' is 15 (2.4). HUD colours are the same as a console's at any gamma.
 const mine = /^(?:panel_|controller_|hdr|left_stick_|right_stick_|menu_scale$|overlay_opacity$|perf_alerts$|frame_rate$|frame_pacing$|display_mode$|sync_interval$|rain_fix$|first_person)/
-// On PC the looks that are a matter of taste are theirs too.
+// On PC the looks that are a matter of taste are theirs too. (Not the overlay and the lens flare: those are for Custom.)
 const taste = /^(?:gamma$|motion_blur|depth_of_field$|vignette$|aim_vignette$|dark_edges$|heat_haze$|color_filter$|upscaler_sharpen)/
 const theirs = (key: string, pc: boolean) => mine.test(key) || pc && taste.test(key)
 const held = ['console', 'resolution', 'aspectRatio', 'ultrawide', 'mipBias', 'dlssPreset']
@@ -104,11 +104,11 @@ export function pcEdit(id: string, values: Values, nvidia: boolean, hardware: Ha
   }
 }
 
-/** Once, as a PC preset is made: no cap on its frames. After that both are the player's. */
+/** Once, as a PC preset is made: no cap on its frames, and the game's own look, whatever Custom had. After that they are the player's. */
 function pcStart(edit: GraphicsPreset): GraphicsPreset {
   // VSync counts generated frames too: on a 60 Hz screen it left 30 real ones.
   const on = (state.config.launch.engineOn ?? []).filter(key => key === 'LARP_BOOST')
-  return { launch: { ...edit.launch, vsync: false, engineOn: on }, settings: { ...edit.settings, frame_rate: 'unlimited' } }
+  return { launch: { ...edit.launch, vsync: false, engineOn: on }, settings: { ...edit.settings, ...Object.fromEntries(pictureFilters.map(key => [key, 'default'])), frame_rate: 'unlimited' } }
 }
 
 /** Once, as a console is made in the public version, which holds them all to 30: at that rate without VSync a tear stands in nearly the same place. */

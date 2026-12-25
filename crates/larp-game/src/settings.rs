@@ -99,6 +99,9 @@ pub enum Target {
     /// Whether reflections are traced on the full grid at every quality level, as the
     /// title's Ultra does (`apps/larp`, `gi_ultra`): 0 the level's own, 1 the full grid.
     FullReflections,
+    /// Whether Ray Reconstruction gets the title's reflections as its rays found them, one for
+    /// every pixel (`apps/larp`, `gi_ultra`; `larp_gpu::rr::raw`): 0 the title cleans them, 1 raw.
+    RawReflections,
     /// The title's first-person camera: 0 off, 1 on.
     FirstPerson,
     /// Horizontal field of view in whole degrees at 16:9. Default leaves the camera alone.
@@ -173,9 +176,9 @@ impl Target {
             Target::NeuralRenderingStyle => Some("natural"),
             Target::NeuralRenderingStrength => Some("100%"),
             Target::NeuralRenderingDetail => Some("100%"),
-            Target::NeuralRenderingLocalTone => Some("0%"),
+            Target::NeuralRenderingLocalTone => Some("100%"),
             Target::NeuralRenderingSkinDetail => Some("auto"),
-            Target::NeuralRenderingAutoMask => Some("on"),
+            Target::NeuralRenderingAutoMask => Some("off"),
             Target::NeuralRenderingPreset => Some("auto"),
             Target::Sharpener => Some("rcas"),
             Target::Reflex => Some("on"),
@@ -188,6 +191,7 @@ impl Target {
             Target::TextureSharpness => Some("sharp"),
             Target::AnisotropicFiltering => Some("on"),
             Target::FullReflections => Some("off"),
+            Target::RawReflections => Some("off"),
             Target::FirstPerson => Some("off"),
             Target::FirstPersonFov => Some("game"),
             Target::Controller(ControllerOption::Connection) => Some("auto"),
@@ -269,6 +273,7 @@ impl Target {
             | Target::TextureSharpness
             | Target::AnisotropicFiltering
             | Target::FullReflections
+            | Target::RawReflections
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)
@@ -476,9 +481,14 @@ pub enum ScreenEffect {
     Vignette,
     /// The darker vignette when aiming or moving fast (`apps/larp` `hooks::aim_vignette`).
     AimVignette,
-    /// The screen gradient behind the dark screen edges, in the composite and the
-    /// local-exposure grid (`larp_gpu::shader_cache`).
+    /// The screen gradient behind the dark screen edges (`larp_gpu::screen_effects`).
     DarkEdges,
+    /// The texture laid over the whole picture (`larp_gpu::screen_effects`).
+    Overlay,
+    /// The flares of the sun and of lamps (`apps/larp` `lens_flare`).
+    LensFlare,
+    /// The soft shadow right under what moves, smoothed (`larp_gpu::grain`). Not the title's: kept is with it.
+    CalmShadows,
     /// Heat-haze shimmer distortion in `PS_EarlyComposite_HeatHaze_*` and
     /// `CS_*ApplyDiffusionInScattering_HeatHaze` (`larp_gpu::shader_cache`).
     HeatHaze,
@@ -1136,6 +1146,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_RR"),
     },
     Setting {
+        key: "raw_reflections",
+        page: Page::Picture,
+        label: "Raw reflections",
+        about: "Traces a reflection ray for every pixel and lets Ray Reconstruction clean them in the title's place. Requires DLSS with Ray Reconstruction from the start. Costs GPU time.",
+        target: Target::RawReflections,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Start("the title's quality table and eight of its shaders are changed at the start"),
+        env: Some("LARP_RAW_REFLECTIONS"),
+    },
+    Setting {
         key: "neural_rendering",
         page: Page::Picture,
         label: "Neural Rendering (DLSS 5)",
@@ -1199,7 +1219,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "neural_rendering_local_tone",
         page: Page::Picture,
         label: "Neural Rendering local tone",
-        about: "Local contrast and tone mapping strength applied by DLSS 5 (default 0%). Updates live without recreating the model.",
+        about: "Local contrast and tone mapping strength applied by DLSS 5 (default 100%). Updates live without recreating the model.",
         target: Target::NeuralRenderingLocalTone,
         choices: &[c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("75%", 0.75), c("100%", 1.0)],
         when: When::Now,
@@ -1219,7 +1239,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "neural_rendering_auto_mask",
         page: Page::Picture,
         label: "Neural Rendering auto mask",
-        about: "Lets DLSS 5 automatically mask characters and foreground elements (default on). Updates live.",
+        about: "Lets DLSS 5 automatically mask characters and foreground elements (default off). Updates live.",
         target: Target::NeuralRenderingAutoMask,
         choices: SWITCH,
         when: When::Now,
@@ -1375,7 +1395,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "vignette",
         page: Page::Picture,
         label: "Vignette",
-        about: "Experimental. Off: the corners of the picture are not darkened (the final pass runs a little slower).",
+        about: "Experimental. Off: the corners of the picture are not darkened.",
         target: Target::ScreenEffect(ScreenEffect::Vignette),
         choices: SWITCH,
         when: When::Start("the title's shaders are translated with it once, at start"),
@@ -1395,11 +1415,41 @@ pub const SETTINGS: &[Setting] = &[
         key: "dark_edges",
         page: Page::Picture,
         label: "Dark screen edges",
-        about: "Experimental, partial: if square blocks show, turn it back on. Off: the top, bottom and sides are not darkened.",
+        about: "Off: the top, the bottom and the sides of the picture are not darkened. At night the game darkens them most.",
         target: Target::ScreenEffect(ScreenEffect::DarkEdges),
         choices: SWITCH,
-        when: When::Start("the title's shaders are translated with it once, at start"),
+        when: When::Now,
         env: Some("LARP_DARK_EDGES"),
+    },
+    Setting {
+        key: "screen_overlay",
+        page: Page::Picture,
+        label: "Screen overlay",
+        about: "Off: no texture is laid over the whole picture.",
+        target: Target::ScreenEffect(ScreenEffect::Overlay),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("LARP_SCREEN_OVERLAY"),
+    },
+    Setting {
+        key: "lens_flare",
+        page: Page::Picture,
+        label: "Lens flare",
+        about: "Off: the sun and lamps make no flares in the lens. Game build 1.0.2.1 only.",
+        target: Target::ScreenEffect(ScreenEffect::LensFlare),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("LARP_LENS_FLARE"),
+    },
+    Setting {
+        key: "calm_shadows",
+        page: Page::Picture,
+        label: "Smooth moving shadows",
+        about: "Takes the grain out of the soft shadow under moving cars and people, which DLSS, FSR and XeSS show and the consoles blur.",
+        target: Target::ScreenEffect(ScreenEffect::CalmShadows),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("LARP_CALM_SHADOWS"),
     },
     Setting {
         key: "heat_haze",
@@ -2875,6 +2925,17 @@ macro_rules! percentages {
 
 /// The panel's and the menu's own options, beside [`SETTINGS`].
 pub const OVERLAY: &[Setting] = &[
+    // (No variable of its own fixes it: `LARP_PERF_OVERLAY` only says how it starts while nothing is chosen.)
+    Setting {
+        key: "panel_show",
+        page: Page::Picture,
+        label: "FPS counter",
+        about: "Shows the frame rate and its 1% low. Its key does the same.",
+        target: Target::PanelScale,
+        choices: SWITCH,
+        when: When::Now,
+        env: None,
+    },
     Setting {
         key: "panel_position",
         page: Page::Picture,
@@ -3048,9 +3109,9 @@ mod tests {
             ("neural_rendering_style", "natural"),
             ("neural_rendering_strength", "100%"),
             ("neural_rendering_detail", "100%"),
-            ("neural_rendering_local_tone", "0%"),
+            ("neural_rendering_local_tone", "100%"),
             ("neural_rendering_skin_detail", "auto"),
-            ("neural_rendering_auto_mask", "on"),
+            ("neural_rendering_auto_mask", "off"),
             ("neural_rendering_preset", "auto"),
         ] {
             let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
@@ -3226,7 +3287,9 @@ mod tests {
 
     #[test]
     fn the_screen_effects_keep_the_titles_look_unless_asked() {
-        let keys = ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"];
+        let keys = ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "screen_overlay", "lens_flare", "calm_shadows", "heat_haze"];
+        // Drawn without by our version of the final pass, and the flares by a call of the title's own: these show at once.
+        let live = ["dark_edges", "screen_overlay", "lens_flare", "calm_shadows"];
         for key in keys {
             let s = SETTINGS.iter().find(|s| s.key == key).expect(key);
             assert!(matches!(s.target, Target::ScreenEffect(_)), "{key}");
@@ -3235,9 +3298,10 @@ mod tests {
             assert_eq!(s.target.layer_default(), Some("on"), "{key}");
             assert!(!s.target.in_block(), "{key}");
             assert!(!s.at_launch(), "{key}");
-            assert!(matches!(s.when, When::Start(_)), "{key}");
+            assert_eq!(matches!(s.when, When::Now), live.contains(&key), "{key}");
+            assert_eq!(matches!(s.when, When::Start(_)), !live.contains(&key), "{key}");
             assert_eq!(s.env, Some(format!("LARP_{}", key.to_ascii_uppercase()).as_str()), "{key}");
-            assert!(s.about.starts_with("Experimental"), "{key}");
+            assert_eq!(s.about.starts_with("Experimental"), !live.contains(&key), "{key}");
             assert!(lines(s.about, 74) <= 2, "{key}: {}", s.about);
         }
     }

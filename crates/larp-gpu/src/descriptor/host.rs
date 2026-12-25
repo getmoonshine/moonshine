@@ -4779,6 +4779,20 @@ pub(crate) fn view_words<T>(desc: &T) -> [u32; 10] {
     words
 }
 
+/// How a program of the title's sees the texture `copy` by its view of `words` (none: as the texture is), for a pass of
+/// ours that is to read it the same way: what [`make`] describes it by, or `None` where the host would refuse that.
+pub(crate) fn seen_by_the_title(
+    copy: &crate::resource::HostTexture,
+    words: Option<&[u32; 10]>,
+) -> Option<Option<D3D12_SHADER_RESOURCE_VIEW_DESC>> {
+    // SAFETY: a live texture.
+    let shape = unsafe { copy.texture.GetDesc() };
+    let mut desc = words.map(srv_desc);
+    let made = fits(&shape, desc.as_mut().map(|d| &mut d.Format), false, copy.casts())
+        && desc.as_ref().is_none_or(|d| in_texture_desc(&shape, &view_words(d), 4, false));
+    made.then_some(desc)
+}
+
 /// Whether the host can make a shader (or unordered access) view of
 /// `texture` in `format` (none: the texture's own). The console allows any
 /// view; the host refuses (and removes the device for) views without the

@@ -7,7 +7,10 @@
 //! a short menu upscale for stale guides, or DLSS Super Resolution otherwise.
 
 mod convert;
+pub(crate) mod energy;
 pub(crate) mod gbuffer;
+pub mod hit;
+pub mod raw;
 pub(crate) mod water;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::*};
@@ -62,40 +65,7 @@ pub(crate) fn menu_frame() -> bool {
 }
 
 static SWITCHES: AtomicU64 = AtomicU64::new(0);
-static HIT: Mutex<Option<(Noted, u64)>> = Mutex::new(None);
 static VIEW: Mutex<Option<(View, u64)>> = Mutex::new(None);
-
-/// A texture of the title's to be read later in the frame: its address, and the host copy it had
-/// when noted, since the address of one released can be another's by then.
-#[derive(Clone)]
-pub(crate) struct Noted {
-    resource: usize,
-    copy: std::sync::Weak<crate::resource::HostTexture>,
-}
-
-impl Noted {
-    pub(crate) fn of(resource: usize) -> Option<Noted> {
-        let held = crate::resource::held_texture(resource)?;
-        let copy = std::sync::Arc::downgrade(&crate::resource::host_copy_made(held.get())?);
-        Some(Noted { resource, copy })
-    }
-
-    /// Its host copy, held for `list`, if it is still the same texture and `list` has not left it
-    /// in a layout no shader reads. What submitted lists say of the layout is no reason to do
-    /// without it: those recorded but not submitted yet are not seen here.
-    fn texture(&self, list: &HostList, name: &str, held: &mut Vec<crate::resource::Held>) -> Result<ID3D12Resource, String> {
-        let texture = prepared_texture(list, self.resource, name, held, [1, 1])?;
-        let copy = self.copy.upgrade().filter(|copy| copy.texture == texture).ok_or_else(|| format!("{name}: another texture now"))?;
-        let layout = list.layout_of_now(&copy, 0);
-        let readable = |layout| crate::barriers::holds(layout, crate::barriers::ACCESS_SHADER_RESOURCE);
-        // One of the layer's own rests: its use above queued what makes it readable.
-        if copy.rest().is_some() || layout == copy.layout_of(0) || layout.is_some_and(readable) {
-            Ok(texture)
-        } else {
-            Err(format!("{name}: in layout {layout:?}, not one to read"))
-        }
-    }
-}
 
 fn env_flag(name: &str) -> Option<bool> {
     let v = std::env::var(name).ok()?;
@@ -428,12 +398,6 @@ pub(crate) fn note_view(words: &[u32]) {
     }
 }
 
-pub(crate) fn note_hit_distance(resource: usize) {
-    if let Some(noted) = Noted::of(resource) {
-        *HIT.lock().unwrap_or_else(|e| e.into_inner()) = Some((noted, crate::queue::presented() + 1));
-    }
-}
-
 /// Whether `LARP_RR_<name>` (or `DARNER_RR_<name>`) turns a part of the
 /// guides off: read once, as the environment is the launch's.
 fn turned_off(cell: &OnceLock<bool>, larp: &str, darner: Option<&str>) -> bool {
@@ -448,6 +412,11 @@ fn camera_off() -> bool {
 fn translation_off() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
     turned_off(&OFF, "LARP_RR_TRANSLATION", None)
+}
+
+/// Whether the guides are to have how far reflections reach ([`hit`]).
+pub(crate) fn wants_hit() -> bool {
+    ready() && !hit_off() && crate::queues::told_by_list()
 }
 
 /// Whether the guides are to have the title's water ([`water`]).
@@ -487,7 +456,9 @@ pub(crate) fn switching(by_rr: bool) -> bool {
     last != 0 && last != want
 }
 
-pub(crate) fn took(by_rr: bool) {
+pub(crate) fn took(by_rr: bool, render: [u32; 2]) {
+    raw::took(by_rr, render);
+    crate::grain::took(by_rr);
     let want = if by_rr { 2 } else { 1 };
     let before = LAST_TAKEN.swap(want, Relaxed);
     if before != 0 && before != want {
@@ -511,15 +482,16 @@ pub(crate) fn creation_failed() {
 // a camera cut, but discard every address before a target rebuild.
 pub(crate) fn reset_guides(keep_frame: Option<u64>) {
     gbuffer::reset(keep_frame);
-    let _ = HIT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
     let _ = VIEW.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
     water::forget(|frame| Some(frame) != keep_frame);
+    hit::forget(|frame| Some(frame) != keep_frame);
 }
 
 pub(crate) fn release_guides() {
     reset_guides(None);
     convert::release_targets();
     water::release();
+    hit::release();
 }
 
 pub(crate) fn eval_failed(code: u32) {
@@ -536,6 +508,8 @@ pub(crate) struct Guides {
     pub roughness: Option<ID3D12Resource>,
     pub hit: Option<ID3D12Resource>,
     pub reactive: Option<ID3D12Resource>,
+    /// The picture to upscale instead of the title's, where its reflections are raw. There is no mask then.
+    pub color: Option<ID3D12Resource>,
     pub specular_mv: Option<ID3D12Resource>,
     pub packed: bool,
     pub converted: bool,
@@ -587,6 +561,7 @@ fn prepared_texture(
 fn water_inputs(
     list: &HostList,
     water: Option<water::Taken>,
+    hit: Option<hit::Taken>,
     frame: u64,
     render: [u32; 2],
     flags: u32,
@@ -602,16 +577,34 @@ fn water_inputs(
     // SAFETY: live D3D12 resource.
     let desc = unsafe { scene_depth.GetDesc() };
     let view = water::depth_view(&desc).filter(|_| desc.Width >= u64::from(render[0]) && desc.Height >= render[1])?;
-    Some(convert::Water { surface, depth, turn, scene_depth: (scene_depth.clone(), view) })
+    let hit = hit.filter(|hit| wants_hit() && hit.frame >= frame).map(|hit| (hit.texture, hit.turn));
+    Some(convert::Water { surface, depth, turn, scene_depth: (scene_depth.clone(), view), hit })
 }
 
-fn said_once(why: String) {
-    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
-    if said.len() < 16 && !said.contains(&why) {
-        tracing::info!("Ray Reconstruction: left out of the guides: {why} (said once)");
-        said.push(why);
+/// The distances `taken` for this upscaling, for the conversion. `planes` are those of its depth.
+fn hit_inputs(
+    list: &HostList,
+    taken: Option<hit::Taken>,
+    frame: u64,
+    render: [u32; 2],
+    scene_depth: Option<&ID3D12Resource>,
+    planes: Option<[f32; 3]>,
+) -> Option<convert::Hit> {
+    if !wants_hit() || list.compute {
+        return None;
     }
+    // The title draws its G-buffer first: older distances are of a frame before.
+    let hit::Taken { texture, turn, mirror, .. } = taken.filter(|hit| hit.frame >= frame)?;
+    let mirror = if mirror {
+        let scene_depth = scene_depth?;
+        // SAFETY: live D3D12 resource.
+        let desc = unsafe { scene_depth.GetDesc() };
+        let view = water::depth_view(&desc).filter(|_| desc.Width >= u64::from(render[0]) && desc.Height >= render[1])?;
+        Some(((scene_depth.clone(), view), planes?))
+    } else {
+        None
+    };
+    Some(convert::Hit { texture, turn, mirror })
 }
 
 pub(crate) fn gather(
@@ -620,12 +613,14 @@ pub(crate) fn gather(
     flags: u32,
     color: Option<&ID3D12Resource>,
     depth: Option<&ID3D12Resource>,
+    to_clip: Option<&[[f32; 4]; 4]>,
 ) -> Option<Guides> {
     STALE_GAP.set(None);
     if !ready() {
         return None;
     }
     let taken_water = water::take(render);
+    let [taken_hit, taken_water_hit] = [hit::Of::Scene, hit::Of::Water].map(|of| hit::take(of, render));
     let map = match map() {
         None => return fallback("LARP_RR_GBUFFER=none disables G-buffer detection"),
         Some(Err(why)) => return fallback(&format!("LARP_RR_GBUFFER invalid: {why}")),
@@ -652,17 +647,6 @@ pub(crate) fn gather(
         return fallback(&format!("G-buffer {} not bound in the last {limit} frames", gbuffer::pass_key(&map.pass)));
     }
     let mut held = Vec::new();
-    let mut hit_tex = None;
-    if !hit_off() {
-        let noted = HIT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        if let Some((noted, frame)) = noted
-            && fresh.contains(&frame)
-            && let Ok(tex) = noted.texture(list, "specular hit distance", &mut held).map_err(said_once)
-            && matches!(unsafe { tex.GetDesc() }.Format.0 as u32, 41 | 54)
-        {
-            hit_tex = Some(tex);
-        }
-    }
     let mut slot_tex = |slot: usize, name: &str| -> Result<ID3D12Resource, String> {
         let &addr = bound.slots.get(slot).ok_or_else(|| format!("{name}: slot {slot} missing"))?;
         prepared_texture(list, addr, name, &mut held, render)
@@ -707,13 +691,15 @@ pub(crate) fn gather(
             .specular_motion
             .and_then(|slot| slot_tex(slot, "specular motion vectors").ok())
             .filter(|t| matches!(unsafe { t.GetDesc() }.Format.0, 16 | 34));
-        let water = water_inputs(list, taken_water, bound.frame, render, flags, depth);
-        let made = match convert::record(list, render, convert::Kinds::of(map), &inputs, hit_tex.as_ref(), color, view, water.as_ref()) {
+        let water = water_inputs(list, taken_water, taken_water_hit, bound.frame, render, flags, depth);
+        let hit = hit_inputs(list, taken_hit, bound.frame, render, depth, to_clip.and_then(convert::planes));
+        let picture = color.map(if raw::live() { convert::Picture::Clean } else { convert::Picture::Mask });
+        let made = match convert::record(list, render, convert::Kinds::of(map), &inputs, hit.as_ref(), picture, view, water.as_ref()) {
             Ok(m) => m,
             Err(why) => return fallback(&why),
         };
         // The hit distance and reactive mask are made only where their input is.
-        let convert::Outputs { albedo, specular, normals, hit, reactive } = made;
+        let convert::Outputs { albedo, specular, normals, hit, reactive, color } = made;
         return Some(Guides {
             albedo,
             specular,
@@ -721,6 +707,7 @@ pub(crate) fn gather(
             roughness: None,
             hit,
             reactive,
+            color,
             specular_mv,
             packed: true,
             converted: true,
@@ -748,18 +735,15 @@ pub(crate) fn gather(
         },
     };
     let specular_mv = map.specular_motion.and_then(|s| slot_tex(s, "specular motion vectors").ok());
-    let hit = hit_tex.filter(|t| {
-        // SAFETY: live texture.
-        let desc = unsafe { t.GetDesc() };
-        desc.Width >= u64::from(render[0]) && desc.Height >= render[1]
-    });
     Some(Guides {
         albedo,
         specular,
         normals,
         roughness,
-        hit,
+        // (Only the conversion can read what is kept of it.)
+        hit: None,
         reactive: None,
+        color: None,
         specular_mv,
         packed: map.roughness == Roughness::Packed,
         converted: false,
@@ -823,7 +807,7 @@ mod tests {
         let list = crate::host::host().expect("D3D12 device").new_list().unwrap();
         ASKED_OVERRIDE.store(1, Relaxed);
         STALE_GAP.set(Some(5));
-        assert!(gather(&list, [16, 16], FFX_HDR, None, None).is_none());
+        assert!(gather(&list, [16, 16], FFX_HDR, None, None, None).is_none());
         assert_eq!(STALE_GAP.get(), None);
     }
 
@@ -832,11 +816,11 @@ mod tests {
         LAST_TAKEN.store(0, Relaxed);
         assert!(!has_evaluated());
         assert!(!switching(true) && !switching(false));
-        took(false);
+        took(false, [1280, 720]);
         assert!(has_evaluated());
         assert!(!switching(false));
         assert!(switching(true));
-        took(true);
+        took(true, [1280, 720]);
         assert!(has_evaluated());
         assert!(!switching(true));
         assert!(switching(false));

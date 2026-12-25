@@ -2,7 +2,10 @@
 // no depth test, no blend, writes SV_Target0).
 //
 // Interface (matches translation 1:1):
-// - b0, space0: UserData (12 dwords): ud[2].x = slot 0 table (A), ud[2].y = slot 1 table (B)
+// - b0, space0: UserData (12 dwords): ud[2].x = slot 0 table (A), ud[2].y = slot 1 table (B); ud[2].z, which the
+//   title's program does not have: what of its effects Moonshine was asked to leave out (larp-gpu `screen_effects`),
+//   0 for the console's picture: bit 0 the dark screen edges, bit 1 the screen overlay, bit 2 the vignette. After
+//   Darner (GPL-3.0-or-later)
 // - t252, space1: descriptor table slot lists
 // - t253, space1: per-slot raw buffer view byte shifts
 // - s0, s1, s2, space0: immediate static samplers
@@ -103,6 +106,9 @@ float4 main(PSInput inp) : SV_Target0
 {
     const uint tabA = ud[2].x;
     const uint tabB = ud[2].y;
+    const bool noEdges = (ud[2].z & 1u) != 0u;
+    const bool noOverlay = (ud[2].z & 2u) != 0u;
+    const bool noVignette = (ud[2].z & 4u) != 0u;
     const float2 uv = inp.tc0.xy;
 
     // Main post-process constant buffer (table B + 0x540).
@@ -152,6 +158,10 @@ float4 main(PSInput inp) : SV_Target0
     float3 gradX = mad(xHigh - xLow, uv.x, xLow);
 
     float3 color = (gradY * sceneRGB) * gradX;
+    // Moonshine: the scene without the dark edges, where they are left out. The console's colour goes on beside it: the
+    // grid of local exposures was made of that one, and looked up by any other it shows square blocks where bright meets
+    // dark (Darner's finding).
+    float3 plain = sceneRGB;
 
     // Vignette falloff (row 0x260) and optional blur/bloom pre-blend (row 0x50).
     const float2 r050 = CB2(80);
@@ -186,6 +196,7 @@ float4 main(PSInput inp) : SV_Target0
         Texture2D<float4> blurTex = ResourceDescriptorHeap[view_slot(tabB, 1152u)];
         float3 blurRGB = blurTex.Sample(s1, uv).rgb;
         color = mad(blurRGB - color, blendT, color);
+        plain = mad(blurRGB - plain, blendT, plain);
     }
 
     // Pre-exposure scale (table A + 0x80) and scene luminance.
@@ -194,9 +205,21 @@ float4 main(PSInput inp) : SV_Target0
     const float expScale = asfloat(expBuf.Load(raw_shift(expWord)));
     color *= expScale;
 
-    const float luma = mad(0.07209999859333038330078125f, color.b,
-                           mad(0.2125000059604644775390625f, color.r,
-                               0.7153999805450439453125f * color.g));
+    // By which the grid is looked up.
+    const float guideLuma = mad(0.07209999859333038330078125f, color.b,
+                                mad(0.2125000059604644775390625f, color.r,
+                                    0.7153999805450439453125f * color.g));
+    float luma = guideLuma;
+    float edgeStops = 0.0f; // how much darker the edges made this place, in stops
+    [branch]
+    if (noEdges)
+    {
+        color = plain * expScale;
+        luma = mad(0.07209999859333038330078125f, color.b,
+                   mad(0.2125000059604644775390625f, color.r,
+                       0.7153999805450439453125f * color.g));
+        edgeStops = log2(max(dot(gradY * gradX, float3(0.2125f, 0.7154f, 0.0721f)), 1.0e-4f));
+    }
     const float lumaTerm = 0.039999999105930328369140625f * rcp(0.039999999105930328369140625f + luma);
 
     // Apply vignette color tint.
@@ -230,10 +253,10 @@ float4 main(PSInput inp) : SV_Target0
             float4 t40 = lutParamTex.Load(int3(4, 0, 0));
             const float EPS8 = 9.9999999392252902907785028219223e-09f;
             float logExp  = log2(inp.tc0.z);
-            float logLuma = log2(EPS8 + luma);
+            float logLuma = log2(EPS8 + guideLuma);
             float logMin  = log2(EPS8 + t40.y);
             float logMax  = log2(EPS8 + t40.z);
-            float logSum  = logExp + logLuma;
+            float logSum  = logExp + (noEdges ? log2(EPS8 + luma) : logLuma);
             float gridZ   = mad(0.96875f * (logLuma - logMin), rcp(max(EPS8, logMax - logMin)), 0.015625f);
 
             Texture3D<float4> gridTex = ResourceDescriptorHeap[view_slot(tabB, 1184u)];
@@ -251,7 +274,8 @@ float4 main(PSInput inp) : SV_Target0
             }
             night = 1.0f - smoothstep(-2.4f, -1.2f, dark / 9.0f + 2.4739310741424560546875f);
 
-            float baseLog = mad(CB1(976), avgLog - bilat, bilat + logExp);
+            // (What the grid holds of the edges goes out again: the exposure is that of a picture that never had them.)
+            float baseLog = mad(CB1(976), avgLog - bilat, bilat + logExp) - edgeStops;
             float t1 = 2.4739310741424560546875f + baseLog;
             localExp = exp2(mad((t1 > 0.0f) ? r3c0.z : r3c0.y, t1,
                                 mad(r3c0.w, logSum - baseLog, -2.4739310741424560546875f - logSum)));
@@ -468,7 +492,7 @@ float4 main(PSInput inp) : SV_Target0
     // Secondary vignette / color overlay (row 0x220).
     const float4 r220 = CB4(544);
     [branch]
-    if (asuint(r220.w) != 0u)
+    if (!noVignette && asuint(r220.w) != 0u)
     {
         float4 r210 = CB4(528);
         float4 r230 = CB4(560);
@@ -528,7 +552,7 @@ float4 main(PSInput inp) : SV_Target0
     // Optional lens / overlay texture blend (row 0x480 / 0x490, table B + 0x420).
     const float4 r480 = CB4(1152);
     [branch]
-    if (asuint(r480.w) != 0u)
+    if (!noOverlay && asuint(r480.w) != 0u)
     {
         float4 r490 = CB4(1168);
         float2 dUV = uv - 0.5f;

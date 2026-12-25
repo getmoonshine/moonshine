@@ -13,13 +13,16 @@ mod evidence;
 mod first_person_fov;
 mod gamecode;
 mod jobs;
+mod loading_frame;
 mod heap_events;
 mod hooks;
 mod inspect;
+mod lens_flare;
 mod mips;
 mod mods;
 mod pieces;
 mod rain;
+mod record_guard;
 mod record_room;
 mod run;
 mod shader;
@@ -280,7 +283,7 @@ enum Command {
     /// Show the paths the environment gives (`LARP_GAME_DIR`,
     /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
     Config,
-    /// Configure the NVIDIA shader heap for VODKA.
+    /// Configure the NVIDIA shader heap for Moonshine.
     /// Returns 0 on success, 1 on failure, 2 if administrator rights are
     /// required, or 3 if no NVIDIA driver settings are available.
     // VILauncher reports the hyphenated spelling (#668).

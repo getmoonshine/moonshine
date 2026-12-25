@@ -11,7 +11,7 @@ export const modules = readdirSync(root, { recursive: true })
 export const statements = modules.flatMap(file => [...file.statements])
 
 // Moonshine's own pages and hooks, for fixtures that slice the functions around them.
-const moonshine = `for (const name of ['refreshHome', 'keepPreset', 'activeConsole', 'pickConsole', 'presetHolds', 'tuneOnce', 'startWithSuggested', 'pickStart', 'suggestedConsole', 'glyph', 'readHolders', 'clearRuns', 'wireEngine', 'beginSession', 'endSession', 'measureSession'])
+const moonshine = `for (const name of ['refreshHome', 'keepPreset', 'activeConsole', 'pickConsole', 'presetHolds', 'tuneOnce', 'startWithSuggested', 'pickStart', 'suggestedConsole', 'glyph', 'readHolders', 'clearRuns', 'wireEngine', 'beginSession', 'endSession', 'measureSession', 'cannotRun'])
   globalThis[name] ??= () => {}
 globalThis.consoles ??= [{ find: 0 }]
 consoles.find = () => ({ id: 'series-s', name: 'Series S' })

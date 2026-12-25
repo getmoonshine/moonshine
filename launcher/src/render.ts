@@ -193,9 +193,11 @@ function settingValue(key: string, source: 'effective' | 'saved' = 'effective'):
 function isTitleModified(key: string): boolean {
   if (state.config?.linux?.pins && Object.hasOwn(state.config.linux.pins, key)) return false
   const saved = settingValue(key, 'saved')
-  // F10 writes the default's own name (sharp, on), and the first-person switch an explicit off.
+  // F10 writes the default's own name (sharp, on), and a switch whose default is off an explicit off.
   const same = segmentedTitleControls[key]?.find(option => option.value === 'default')?.matches
-  return saved !== 'default' && !same?.includes(saved) && !(key === 'first_person' && saved === 'off')
+  // (Those of titleSwitchOff, as Vodka 0.9.1 has it.)
+  if (saved === 'off' && ['first_person', 'panel_show', 'ray_reconstruction', 'raw_reflections', 'full_reflections', 'neural_rendering', 'frame_warp'].includes(key)) return false
+  return saved !== 'default' && !same?.includes(saved)
 }
 
 function isLaunchModified(key: keyof LaunchOptions): boolean {
@@ -342,7 +344,7 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
     }
     if (isNrChild && !enabled) return { disabled: true, offHint: t('Turn on {0} first.', t('Neural Rendering')) }
   }
-  if (!isNvidiaGpu() && ['dlssPreset', 'dlssInt8', 'ray_reconstruction', 'reflex', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
+  if (!isNvidiaGpu() && ['dlssPreset', 'dlssInt8', 'ray_reconstruction', 'raw_reflections', 'reflex', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
     return { disabled: true, offHint: t('DLSS needs an RTX card. FSR works on most GPUs.') }
   }
   if (key === 'upscaler_mode' || key === 'upscaler_sharpening') {
@@ -350,10 +352,13 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   }
   // INT8 can supply DLSS frame generation independently of the upscaler.
   if (key === 'dlssInt8' && frameGenProvider(state.hardware?.arch, true, fg, gen) === 'int8') return { disabled: false }
-  if (key === 'dlssPreset' || key === 'ray_reconstruction' || key === 'dlssInt8') {
+  if (key === 'dlssPreset' || key === 'ray_reconstruction' || key === 'raw_reflections' || key === 'dlssInt8') {
     if (up === 'off' || up === 'fsr' || up === 'xess') {
       return { disabled: true, offHint: t('Only when Upscaler is set to DLSS or Auto.') }
     }
+  }
+  if (key === 'raw_reflections' && settingValue('ray_reconstruction') !== 'on') {
+    return { disabled: true, offHint: t('Turn on {0} first.', t('Ray Reconstruction')) }
   }
   if (key === 'upscaler_sharpener') {
     if (up === 'off' || up === 'xess') {

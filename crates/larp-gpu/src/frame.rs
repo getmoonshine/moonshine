@@ -837,6 +837,9 @@ pub(crate) extern "system" fn wait(
     }
     // A frame begun on a time-out takes no tick: its flip still does.
     if issues_token(kind, hr, flags) {
+        if let Some(until) = crate::boost::rest_until(Instant::now()) {
+            wait_for_deadline(until);
+        }
         // Tokens count frames (consecutive), not ticks.
         let frame = FRAME.fetch_add(1, Ordering::Relaxed) + 1;
         // The title's frame as it begins one: the origin event's new token.

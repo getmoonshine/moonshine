@@ -128,6 +128,10 @@ uint raw_off_dyn(uint base_off, uint off)
     return min(max(off, base_off + off), RAW_MAX_OFFSET);
 }
 
+// normalize(v), and 0 for a zero vector as the console's multiply gives there, where normalize is not a number. After
+// Darner (GPL-3.0-or-later).
+float3 normalize_or_zero(float3 v) { float3 n = normalize(v); return select(dot(v, v) == 0.0f, float3(0.0f, 0.0f, 0.0f), n); }
+
 float3 decode_oct_snorm2(float2 e)
 {
     float nz = 1.0f - abs(e.x) - abs(e.y);
@@ -537,8 +541,8 @@ void main(uint3 gid : SV_GroupID, uint tid : SV_GroupIndex)
                     float3 eye0 = asfloat(eyeBuf.Load3(raw_off_dyn(eyeBase, eOff)));
                     float3 eye1 = asfloat(eyeBuf.Load3(raw_off_dyn(eyeBase, eOff + 12u)));
                     eyeN = eye1;
-                    eyeT = normalize(eye0 - eye1 * dot(eye0, eye1));
-                    eyeB = normalize(cross(eye0, eye1));
+                    eyeT = normalize_or_zero(eye0 - eye1 * dot(eye0, eye1));
+                    eyeB = normalize_or_zero(cross(eye0, eye1));
 
                     if (gbExt.z < 1.0f)
                     {

@@ -2230,9 +2230,8 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
 }
 
 /// Select the same DXIL for offline pipeline checks and gameplay. A translation
-/// that omits a screen effect must stay in use. For example, restoring the
-/// gradient in the composite alone produces blocks the size of the exposure
-/// grid. An interface-only replacement has no translation to strip or fall
+/// that omits a screen effect must stay in use, unless the replacement omits
+/// it by itself ([`crate::screen_effects::by_itself`]). An interface-only replacement has no translation to strip or fall
 /// back to, so it must actually supply code.
 fn replace(
     container: &[u8],
@@ -2241,7 +2240,8 @@ fn replace(
     host: &mut larp_shader::emit::HostShader,
     without: bool,
 ) -> Result<bool, String> {
-    let stripped = !without && crate::shader_cache::postfx_strips(container).any();
+    let strips = if without { Default::default() } else { crate::shader_cache::postfx_strips(container) };
+    let stripped = strips.any() && !crate::screen_effects::by_itself(hash, stage, strips);
     if stripped && crate::shader_replace::has(hash, stage) {
         tracing::info!(
             stage,

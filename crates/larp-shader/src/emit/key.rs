@@ -48,6 +48,7 @@ pub const LATER_SWITCHES: &[&str] = &[
     "LARP_PROVEN",
     "LARP_LEAN_DRAWS",
     "LARP_LEAN_COMPUTE",
+    "LARP_LOOP_STOPS",
 ];
 pub const EMULATION: &[&str] = &[
     "LARP_VIEW_LIMIT",

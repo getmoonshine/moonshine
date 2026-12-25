@@ -9190,10 +9190,11 @@ mod elision_tests {
                 } else {
                     0
                 };
+                // (As many words as any of them has: what cuts long lists reads them, `cut.rs`.)
                 if blob {
-                    f.put_with(op, &[arg], &[]);
+                    f.put_with(op, &[arg, 0, 0, 0], &[]);
                 } else {
-                    f.put([op, arg]);
+                    f.put([op, arg, 0, 0, 0]);
                 }
                 f.put([Plain::COMPUTE_CONSTANT as u64, 0, 1, 0]);
                 assert!(f.has_work && !f.handed_any, "opcode {op}, blob {blob}");

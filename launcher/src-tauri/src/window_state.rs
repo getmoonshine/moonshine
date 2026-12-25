@@ -282,7 +282,7 @@ fn caption_colorref_and_dark(theme: Option<&Theme>) -> (u32, bool) {
                 .map(|(r, g, b)| u32::from_le_bytes([r, g, b, 0]))
                 .or_else(|| preset_caption(&t.preset))
         })
-        .unwrap_or(0x000a_0b0c);
+        .unwrap_or(0x0000_0000);
     let [r, g, b, _] = colorref.to_le_bytes();
     let luminance = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
     (colorref, luminance < 140.0)
@@ -1377,18 +1377,18 @@ mod tests {
 
     #[test]
     fn windows_frame_uses_valid_bg_or_preset_regardless_of_panel_color() {
-        assert_eq!(caption_colorref_and_dark(None), (0x000a_0b0c, true));
+        assert_eq!(caption_colorref_and_dark(None), (0x0000_0000, true));
         let mut custom = Theme {
             preset: "paper".into(),
             colors: Default::default(),
         };
         custom.colors.insert("bg-elevated".into(), "#112233".into());
-        assert_eq!(caption_colorref_and_dark(Some(&custom)), (0x00f3_f6f7, false));
+        assert_eq!(caption_colorref_and_dark(Some(&custom)), (0x00ff_ffff, false));
         custom.colors.insert("bg".into(), " #1a2B3c ".into());
         assert_eq!(caption_colorref_and_dark(Some(&custom)), (0x003c_2b1a, true));
         for invalid in ["invalid", "#+12233"] {
             custom.colors.insert("bg".into(), invalid.into());
-            assert_eq!(caption_colorref_and_dark(Some(&custom)), (0x00f3_f6f7, false));
+            assert_eq!(caption_colorref_and_dark(Some(&custom)), (0x00ff_ffff, false));
         }
     }
 }

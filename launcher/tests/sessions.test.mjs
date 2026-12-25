@@ -34,3 +34,14 @@ test('a run counts the world alone, and busy streets by themselves', () => {
   assert.equal(run.series.join(), '50,30')
   assert.ok(!('busyUs' in run) && !('report' in run))
 })
+
+test('a run the card was too small for says so, and only that one', () => {
+  const app = { localStorage: { getItem: () => null, setItem() {} }, Date, Math, JSON, Number, Array, Infinity }
+  runInNewContext(js + '\nObject.assign(globalThis, { lastRun })', app)
+  const run = { look: 'PC Ultra', fps: 11.6, low: 7, vramMb: 8485, budgetMb: 6875, series: [12, 12, 11, 12, 9, 7] }
+  assert.deepEqual({ ...app.lastRun('PC Ultra', [run]) }, { fps: 12, low: 7, short: true, needed: 8485, had: 6875 })
+  assert.equal(app.lastRun('PC Medium', [run]), undefined)
+  assert.equal(app.lastRun('PC Ultra', [{ ...run, series: [12] }]), undefined)
+  assert.equal(app.lastRun('PC Ultra', [{ ...run, vramMb: 6500 }]).short, false)
+  assert.equal(app.lastRun('PC Ultra', [{ ...run, fps: 58 }]).short, false)
+})

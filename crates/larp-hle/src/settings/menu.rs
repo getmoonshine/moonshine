@@ -22,6 +22,12 @@ use super::{Opt, State};
 use catalog::{Item, Tab};
 use controls::Id;
 pub use input::{input, input_with_keys};
+
+/// The FPS counter's key was pressed: the switch goes with it, on the screen and in the file.
+pub(super) fn toggle_counter(s: &mut super::State, on: bool) {
+    change::counter(s, on);
+}
+
 pub(crate) use input::{input_with_pad_ids, suspend};
 
 /// The menu's actions, as bits of what is held.

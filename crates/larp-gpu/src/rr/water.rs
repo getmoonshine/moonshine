@@ -26,7 +26,7 @@ pub(super) const DEPTH: DXGI_FORMAT = DXGI_FORMAT_R32_FLOAT;
 
 /// The view the last conversion was for, and which prepass left it water. Frames are those of
 /// [`crate::queue::presented`].
-struct Turns {
+pub(super) struct Turns {
     view: Option<([u32; 2], u64)>,
     turn: u32,
     /// The turn and its frame.
@@ -36,17 +36,22 @@ struct Turns {
 }
 
 impl Turns {
-    const fn new() -> Turns {
+    pub(super) const fn new() -> Turns {
         Turns { view: None, turn: 0, left: None, twice: None }
+    }
+
+    /// The size of the view Ray Reconstruction has in frame `now`.
+    pub(super) fn view(&self, now: u64) -> Option<[u32; 2]> {
+        self.view.filter(|(_, frame)| now.saturating_sub(*frame) <= super::fresh_frames()).map(|(view, _)| view)
     }
 
     /// Whether water of `size` in frame `now` is for a view Ray Reconstruction has.
     fn wanted(&self, size: [u32; 2], now: u64) -> bool {
-        self.view.is_some_and(|(view, frame)| view == size && now.saturating_sub(frame) <= super::fresh_frames())
+        self.view(now) == Some(size)
     }
 
     /// The turn a prepass in frame `now` keeps its water in; `None` where another did already.
-    fn next(&mut self, now: u64) -> Option<u32> {
+    pub(super) fn next(&mut self, now: u64) -> Option<u32> {
         if self.left.as_ref().is_some_and(|(_, frame)| *frame == now) {
             self.left = None;
             self.twice = Some(now);
@@ -59,9 +64,23 @@ impl Turns {
 
     /// An upscaling of a view of `size` in frame `now`: the turn it is to show, and its frame.
     /// Whether or not it shows it, no later one does.
-    fn take(&mut self, size: [u32; 2], now: u64) -> Option<(u32, u64)> {
+    pub(super) fn take(&mut self, size: [u32; 2], now: u64) -> Option<(u32, u64)> {
         let same = self.view.replace((size, now)).is_some_and(|(view, _)| view == size);
         self.left.take().filter(|_| same)
+    }
+
+    /// `turn` was recorded in frame `now`.
+    pub(super) fn keep(&mut self, turn: u32, now: u64) {
+        self.left = Some((turn, now));
+    }
+
+    pub(super) fn forget(&mut self, stale: impl Fn(u64) -> bool) {
+        self.left.take_if(|(_, frame)| stale(*frame));
+    }
+
+    /// Without a view nothing of a frame still on its way is kept.
+    pub(super) fn release(&mut self) {
+        (self.view, self.left) = (None, None);
     }
 }
 
@@ -80,7 +99,7 @@ struct Water {
 impl Water {
     /// Without a view no prepass of a frame still on its way makes the textures again.
     fn release(&mut self) -> Option<Kept> {
-        (self.turns.view, self.turns.left) = (None, None);
+        self.turns.release();
         self.kept.take()
     }
 }
@@ -100,7 +119,7 @@ pub(super) fn release() {
 
 /// Forgets water left in a frame that is `stale`; the textures stay.
 pub(super) fn forget(stale: impl Fn(u64) -> bool) {
-    water().turns.left.take_if(|(_, frame)| stale(*frame));
+    water().turns.forget(stale);
 }
 
 /// The title's textures, as its prepass has them bound: whole, and not views of others' memory.
@@ -111,7 +130,7 @@ pub(crate) struct Bound {
 }
 
 /// Whether `desc` is one a pass of ours can read by pixel.
-fn plain(desc: &D3D12_RESOURCE_DESC) -> bool {
+pub(super) fn plain(desc: &D3D12_RESOURCE_DESC) -> bool {
     desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
         && desc.DepthOrArraySize == 1
         && desc.SampleDesc.Count == 1
@@ -197,7 +216,7 @@ fn record(list: &HostList, bound: Bound) -> Result<bool, String> {
     };
     let from = [(&surface.texture, views[0]), (&depth.texture, views[1])];
     convert::record_keep(list, &host.device, made, size, turn, from, [&kept.surface, &kept.depth])?;
-    water.turns.left = Some((turn, now));
+    water.turns.keep(turn, now);
     Ok(true)
 }
 

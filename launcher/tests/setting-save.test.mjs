@@ -176,6 +176,27 @@ test('Auto preserves the multiplier on NVIDIA and unknown GPUs, and valid choice
   }
 })
 
+test('Raw reflections can be changed only on NVIDIA with DLSS and Ray Reconstruction on', () => {
+  const dim = (gpu, values) =>
+    Object.assign(launcher(gpu, values), {
+      config: { launch: {} }, t: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]),
+    }).getFieldDimState('raw_reflections')
+  for (const upscaler of ['default', 'dlss']) {
+    assert.ok(!dim(nvidia, { upscaler, ray_reconstruction: 'on' })?.disabled, upscaler)
+  }
+  for (const upscaler of ['fsr', 'xess', 'off']) {
+    assert.equal(dim(nvidia, { upscaler, ray_reconstruction: 'on' }).offHint, 'Only when Upscaler is set to DLSS or Auto.')
+  }
+  for (const rr of ['default', 'off']) {
+    const off = dim(nvidia, { upscaler: 'dlss', ray_reconstruction: rr, raw_reflections: 'on' })
+    assert.equal(off.disabled, true)
+    assert.match(off.offHint, /Turn on .*Ray Reconstruction.* first/)
+  }
+  for (const gpu of [amd, intel]) {
+    assert.equal(dim(gpu, { upscaler: 'dlss', ray_reconstruction: 'on' }).disabled, true)
+  }
+})
+
 test('manual multipliers and INT8 changes save only the effective unlocker and refresh its warning', () => {
   for (const arch of ['ada', 'blackwell', 'ampere', 'turing']) {
     const app = launcher({ ...nvidia, arch }, { neural_rendering: 'on' })
@@ -555,9 +576,9 @@ test('Neural Rendering live tuning controls expose passes, style, strength, deta
   assert.deepEqual(segmentedTitleControls.neural_rendering_style.map(o => o.value), ['default', 'standard', 'cinematic'])
   assert.deepEqual(segmentedTitleControls.neural_rendering_strength.map(o => o.value), ['default', '80%', '60%', '40%', '20%'])
   assert.deepEqual(segmentedTitleControls.neural_rendering_detail.map(o => o.value), ['default', '75%', '50%', '25%', '0%'])
-  assert.deepEqual(segmentedTitleControls.neural_rendering_local_tone.map(o => o.value), ['default', '25%', '50%', '75%', '100%'])
+  assert.deepEqual(segmentedTitleControls.neural_rendering_local_tone.map(o => o.value), ['default', '75%', '50%', '25%', '0%'])
   assert.deepEqual(segmentedTitleControls.neural_rendering_skin_detail.map(o => o.value), ['default', '0%', '25%', '50%', '75%', '100%'])
-  assert.deepEqual(segmentedTitleControls.neural_rendering_auto_mask.map(o => o.value), ['default', 'off'])
+  assert.deepEqual(segmentedTitleControls.neural_rendering_auto_mask.map(o => o.value), ['on', 'default'])
   assert.deepEqual(segmentedTitleControls.neural_rendering_preset.map(o => o.value), ['default', 'A', 'B'])
   for (const child of [
     'neural_rendering_passes',

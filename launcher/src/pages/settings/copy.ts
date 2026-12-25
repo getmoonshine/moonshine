@@ -41,6 +41,13 @@ export const settingCopy: Record<string, SettingCopy> = {
     impact: { GPU: 2, VRAM: 2 },
     tag: 'Beta',
   },
+  // (The words are Vodka's, for its option of this name.)
+  raw_reflections: {
+    label: 'Raw reflections',
+    description: 'Sharper, fuller reflections, especially on water. Costs some FPS.',
+    impact: { GPU: 3, VRAM: 1 },
+    tag: 'Beta',
+  },
   frame_generation: {
     label: 'Frame generation',
     description:
@@ -120,9 +127,19 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'Aim and speed vignette',
     description: 'Darkens the corners while you aim or drive fast.',
   },
+  clear_picture: {
+    label: 'Clear picture',
+    description: 'Takes away the six filters the game lays over its picture: the next six switches. Brighter and cleaner, most of all at night. Not how it looks on a console.',
+  },
   dark_edges: {
     label: 'Dark screen edges',
-    description: 'Darkens the borders of the image. If the edges look blocky with this off, turn it back on.',
+    description: 'Darkens the top, bottom and sides of the picture, most of all at night.',
+  },
+  screen_overlay: { label: 'Screen overlay', description: 'Lays a faint texture over the whole picture.' },
+  lens_flare: { label: 'Lens flare', description: 'Flares from the sun and bright lamps.' },
+  calm_shadows: {
+    label: 'Smooth moving shadows',
+    description: 'Takes the grain out of the soft shadow under moving cars and people. DLSS, FSR and XeSS show it, the consoles blur it.',
   },
   heat_haze: { label: 'Heat haze', description: 'Shimmer above hot roads and engines.', impact: { GPU: 1 } },
   neural_rendering: {
@@ -181,7 +198,7 @@ export const settingCopy: Record<string, SettingCopy> = {
     description: 'Lower for deeper blacks. Raise if dark areas lose detail.',
   },
   hdr_brightness: { label: 'Picture brightness', description: 'Overall picture brightness in HDR.' },
-  perfOverlay: { label: 'FPS counter' },
+  panel_show: { label: 'FPS counter' },
   panel_scale: { label: 'FPS counter size' },
   panel_position: { label: 'FPS counter position' },
   overlay_opacity: { label: 'Overlay opacity' },

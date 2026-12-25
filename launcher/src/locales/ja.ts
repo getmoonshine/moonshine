@@ -165,6 +165,8 @@ export default {
   "Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.": "「シャープ」はアップスケーリング時も細部を保ちます。金網や布がちらつく場合は「ソフト」を選んでください。「オフ」はぼやけて見えます。",
   "16x anisotropic filtering": "異方性フィルタリング 16x",
   "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.": "斜めから見た道路、床、壁を鮮明に保ちます。「オフ」ではゲーム側の低い設定を使います。変更後の次回起動時に、一部のシェーダーが再度準備されます。",
+  "Raw reflections": "未加工の反射",
+  "Sharper, fuller reflections, especially on water. Costs some FPS.": "特に水面の反射がよりシャープで豊かになります。FPS が少し下がります。",
   "Full-detail reflections": "フルディテールの反射",
   "Reflections in water and glass look sharper. Costs some FPS.": "水面やガラスの反射がよりシャープになります。FPS が少し下がります。",
   "How far away the game draws detailed objects. Lowering it raises the frame rate, most in the city.": "下げると遠くの物体の表示が減り、FPS が向上します。",

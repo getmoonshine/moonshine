@@ -129,6 +129,10 @@ html[dir='rtl'] .app-frame > .rail { padding: 0 28px 0 136px; }
 .first-start:empty { display: none; }
 .presets { flex: 1; display: grid; min-height: 0; grid-template: minmax(168px, 1fr) / repeat(4, minmax(0, 1fr)); gap: 12px; }
 .boost { display: flex; align-items: center; gap: 24px; flex: none; margin-top: 12px; padding: 14px 24px; border-radius: var(--r); background: var(--panel); cursor: pointer; transition: background-color 140ms; }
+.last-run { display: flex; align-items: center; gap: 16px; flex: none; margin-top: 12px; padding: 0 24px; font-size: 14px; line-height: 1.4; color: var(--fg-muted); }
+.last-run:empty { display: none; }
+.last-run span { min-width: 0; }
+.last-run .btn { flex: none; }
 .boost:hover { background: var(--surface); }
 .boost-text { flex: 1; min-width: 0; }
 .boost strong { font: 650 18px/1.2 var(--font-display); letter-spacing: -0.02em; }
@@ -186,6 +190,7 @@ html[dir='rtl'] .app-frame > .rail { padding: 0 28px 0 136px; }
 /* ---- First run ---- */
 .setup-tuned { display: flex; align-items: center; gap: 18px; margin: 14px 0; padding: 18px 20px; border-radius: var(--r); background: var(--accent); color: var(--accent-fg); }
 .setup-tuned .glyph { width: 48px; height: 48px; flex: none; }
+.setup-tuned > svg:not(.glyph) { width: 34px; height: 34px; flex: none; }
 .setup-tuned h2 { margin: 0; font: 650 18px/1.2 var(--font-display); }
 .setup-tuned p { margin: 4px 0 0; font-size: 14px; }
 

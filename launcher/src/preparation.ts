@@ -8,7 +8,8 @@ function preparationPaths(): string {
 }
 
 function preparationInputs(profile = state.config.launch.console): string {
-  const effects = ['depth_of_field', 'vignette', 'aim_vignette', 'dark_edges', 'heat_haze']
+  // (The dark edges, the overlay and the lens flare change no shader.)
+  const effects = ['depth_of_field', 'vignette', 'aim_vignette', 'heat_haze']
   const { launch } = state.config
   // Balanced and Full prepare pipelines for one console (`--console`). Fast has none.
   return JSON.stringify([preparationPaths(), launch.prepareMode, launch.prepareMode === 'fast' ? null : profile,

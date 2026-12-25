@@ -107,9 +107,9 @@ static ASKED_PASSES: AtomicU32 = AtomicU32::new(PASSES_MIN);
 static ASKED_STYLE: AtomicU32 = AtomicU32::new(STYLE_NATURAL);
 static ASKED_STRENGTH: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static ASKED_DETAIL: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
-static ASKED_LOCAL_TONE: AtomicU32 = AtomicU32::new(0.0_f32.to_bits());
+static ASKED_LOCAL_TONE: AtomicU32 = AtomicU32::new(LOCAL_TONE.to_bits());
 static ASKED_SKIN_DETAIL: AtomicU32 = AtomicU32::new((-1.0_f32).to_bits());
-static ASKED_AUTO_MASK: AtomicBool = AtomicBool::new(true);
+static ASKED_AUTO_MASK: AtomicBool = AtomicBool::new(AUTO_MASK);
 static ASKED_PRESET: AtomicU32 = AtomicU32::new(PRESET_AUTO);
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static NEEDS_CLEANUP: AtomicBool = AtomicBool::new(false);
@@ -406,13 +406,17 @@ pub fn detail() -> f32 {
 }
 
 /// `DLSSNR.LocalToneStrength`: local contrast and tone mapping strength
-/// (`0.0` default to `1.0`), applied live per frame without feature rebuild.
+/// (`0.0` to `1.0`), applied live per frame without feature rebuild.
 pub const LOCAL_TONES: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+/// Its value unless asked: all of it, as Darner has it (0 to 4.85, which kept most of what the model does to the light out).
+const LOCAL_TONE: f32 = 1.0;
+/// `DLSSNR.UseAutoMask` unless asked: not, as Darner has it (to 4.85 it was).
+const AUTO_MASK: bool = false;
 
 pub fn ask_local_tone(tone: Option<f64>) {
     let bits = tone
         .filter(|v| v.is_finite())
-        .map_or(0.0, |v| nearest_from(&LOCAL_TONES, v as f32))
+        .map_or(LOCAL_TONE, |v| nearest_from(&LOCAL_TONES, v as f32))
         .to_bits();
     ASKED_LOCAL_TONE.store(bits, Relaxed);
 }
@@ -438,10 +442,10 @@ pub fn skin_detail() -> f32 {
     f32::from_bits(ASKED_SKIN_DETAIL.load(Relaxed))
 }
 
-/// `DLSSNR.UseAutoMask`: automatic character/foreground masking (`true` by
-/// default), applied live per frame without feature rebuild.
+/// `DLSSNR.UseAutoMask`: automatic character/foreground masking, applied live
+/// per frame without feature rebuild.
 pub fn ask_auto_mask(on: Option<bool>) {
-    ASKED_AUTO_MASK.store(on.unwrap_or(true), Relaxed);
+    ASKED_AUTO_MASK.store(on.unwrap_or(AUTO_MASK), Relaxed);
 }
 
 pub fn auto_mask() -> bool {
@@ -2991,7 +2995,7 @@ mod tests {
         assert_eq!(detail(), 0.0);
         ask_detail(None);
         assert_eq!(detail(), 1.0);
-        assert_eq!(local_tone(), 0.0);
+        assert_eq!(local_tone(), 1.0);
         ask_local_tone(Some(0.72));
         assert_eq!(local_tone(), 0.75);
         ask_local_tone(Some(1.5));
@@ -2999,9 +3003,9 @@ mod tests {
         ask_local_tone(Some(-0.5));
         assert_eq!(local_tone(), 0.0);
         ask_local_tone(Some(f64::NAN));
-        assert_eq!(local_tone(), 0.0);
+        assert_eq!(local_tone(), 1.0);
         ask_local_tone(None);
-        assert_eq!(local_tone(), 0.0);
+        assert_eq!(local_tone(), 1.0);
         assert_eq!(skin_detail(), -1.0);
         ask_skin_detail(Some(0.48));
         assert_eq!(skin_detail(), 0.5);
@@ -3015,11 +3019,11 @@ mod tests {
         assert_eq!(skin_detail(), -1.0);
         ask_skin_detail(None);
         assert_eq!(skin_detail(), -1.0);
-        assert!(auto_mask());
-        ask_auto_mask(Some(false));
         assert!(!auto_mask());
-        ask_auto_mask(None);
+        ask_auto_mask(Some(true));
         assert!(auto_mask());
+        ask_auto_mask(None);
+        assert!(!auto_mask());
         let t = Instant::now();
         let mut cfg = Debounced::new((PRESET_AUTO, 1.0_f32.to_bits()));
         let target = (PRESET_B, 0.5_f32.to_bits());

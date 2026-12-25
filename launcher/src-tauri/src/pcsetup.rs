@@ -36,8 +36,9 @@ pub(crate) const SHADOW_OD: &str = "nvidia-od/191ecaed66eea3b1.compute.dxil";
 // Pin one digest over the sorted release manifest (name, NUL, binary SHA-256), including
 // the guarded variant. Regenerate with bundled_shader_fingerprint when shipping changed
 // replacements. Launcher-only builds never read Cargo's DXC outputs.
-// (Moonshine: without [`MOONSHINE_SHADERS`], which its own build compiles and installs.)
-const SHADER_PACK_SHA256: &str = "c60e61a245c11167d93c4c8ea6c8634e62b522172e17c6b92de97e9b7a95a88f";
+// (Moonshine: without [`MOONSHINE_SHADERS`], which its own build compiles and installs. A name more in that list is
+// another number here: from 4.29 to 4.84 it was not counted again, and every healthy folder was called damaged.)
+const SHADER_PACK_SHA256: &str = "0558b386508c644a0ec5f5ad3b4f23896d08ef2de05a4c94a21e2a3166bc4906";
 
 fn shader_fingerprint(dir: &Path, names: &[&str]) -> Result<String> {
     shader_fingerprint_with(dir, names, |_| None)
@@ -681,6 +682,31 @@ pub(crate) fn cpu_check(reason: String) -> Check {
 
 #[cfg(all(test, windows))]
 mod tests_contract;
+
+#[cfg(test)]
+mod pinned {
+    use super::*;
+
+    /// [`SHADER_PACK_SHA256`] counts for these names. When this fails, count that one again over a folder a build installed.
+    #[test]
+    fn the_shader_pack_is_pinned_for_the_names_it_covers() {
+        use sha2::{Digest, Sha256};
+        let names = bundled_names();
+        let digest = format!("{:x}", Sha256::digest(names.join("\0")));
+        assert_eq!((names.len(), &digest[..16]), (163, "76277ff36b9aa75d"));
+    }
+
+    #[test]
+    #[ignore = "looks at the installation in MOONSHINE_ROOT"]
+    fn an_installed_folder_is_healthy() {
+        let root = PathBuf::from(std::env::var_os("MOONSHINE_ROOT").unwrap());
+        let dir = root.join("shader-replace");
+        assert_eq!(bundled_fingerprint(&dir).unwrap(), SHADER_PACK_SHA256);
+        let check = check_shader_replace(&Config::default(), &root);
+        println!("{:?}: {}", check.status, check.detail);
+        assert_eq!(check.status, Status::Ok);
+    }
+}
 
 #[cfg(all(test, windows))]
 mod tests {

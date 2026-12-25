@@ -60,6 +60,18 @@ const RECORD: usize = 32;
 /// runtime knobs, logging, UI/presentation toggles, stall and crash
 /// diagnostics, and this switch itself.
 const RUNTIME_ONLY: &[&str] = &[
+    // Moonshine: what the launcher sets differently for each preset or pad, or for this run alone, and no shader knows of. The first
+    // is the name the boot screen shows. With them in the identity every preset had a manifest of its own, and the first start with
+    // it described 85,000 pipelines again that were on the disk: 45 s (counted on an RTX 5060 and a Ryzen 9 5900X, 4.79 to 4.83).
+    "LARP_PLAY_AS", "LARP_RESTART_FILE", "LARP_RESOLUTION", "LARP_ULTRAWIDE", "LARP_DUALSENSE",
+    "LARP_FRAME_GENERATION", "LARP_FRAME_GENERATOR", "LARP_MFG_UNLOCKER", "LARP_STREAMLINE_DIR",
+    "LARP_DLSS_INT8", "LARP_DLSS_INT8_FG", "LARP_DLSS_INT8_DIR", "LARP_D3D12_DRED",
+    // Where memory lies, how frames are paced and what the log says.
+    "LARP_SHELF", "LARP_POOL_SQUEEZE", "LARP_CLAIM", "LARP_STEADY_SYNC", "LARP_TAP", "LARP_STALLS",
+    // A call of the title's loading screens.
+    "LARP_LOADING_GUARD", "LARP_CALM_LOADING",
+    // Two faults of the title's scripts.
+    "LARP_SCRIPT_GUARD",
     "LARP_QUEUE_COALESCE",
     "LARP_CACHE_GC",
     "LARP_CACHE_GC_GRACE_DAYS",
@@ -220,9 +232,11 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_ANISO_16",
     // Three switches in a table of the title's (`apps/larp`, `gi_ultra`); no shader changes.
     "LARP_FULL_REFLECTIONS",
+    // Other code for eight compute programs (`crate::rr::raw`). No compute pipeline has an entry.
+    "LARP_RAW_REFLECTIONS",
     "LARP_SHADOW_SLABS", "LARP_COPY_SLAB", "LARP_DEFER_LISTS", "LARP_ALLOCATOR_RESETS",
     // How many host lists take the same title recordings, in the same order.
-    "LARP_CARRIERS", "LARP_CARRIERS_TEST", "LARP_CARRIERS_TURNS", "LARP_JUDGE", "LARP_PROVEN", "LARP_LEAN_DRAWS", "LARP_LEAN_COMPUTE", "LARP_TEXTURE_HELP", "LARP_CARD_FIRST", "LARP_ALIAS_SYNC", "LARP_VIEWS_AHEAD", "LARP_CUT_LISTS", "LARP_DRAW_FIRST", "LARP_CPU_SAMPLE", "LARP_CPU_SAMPLE_FROM", "LARP_CPU_SAMPLE_SECONDS", "LARP_CPU_SAMPLE_START", "LARP_CPU_SAMPLE_OUT", "LARP_DRIVE_BENCH", "LARP_DRIVE_LAPS", "LARP_DRIVE_SPEED", "LARP_DRIVE_STEP", "LARP_DRIVE_UP", "LARP_DRIVE_SETTLE", "LARP_DRIVE_TAPS", "LARP_DRIVE_BOOT", "LARP_DRIVE_GOD", "LARP_DRIVE_DIR", "LARP_DRIVE_DONE", "LARP_RT_COUNTS_ON_CARD", "LARP_DRY_ECHO", "LARP_OWN_LIGHTS", "LARP_OWN_LIGHTS_TURNS", "LARP_APART", "LARP_APART_TURNS", "LARP_SNAPSHOT_WIPE", "LARP_FAST_LIST", "LARP_PARTS_TURNS", "LARP_CALM_ROAD", "LARP_BOUNCE_COUNT", "LARP_SNAPSHOT_SCATTER", "LARP_DRIVE_STREAM", "LARP_STAGES", "LARP_PROFILE", "LARP_CARD_PACE", "LARP_RUN_AHEAD", "LARP_CARD_PACE_TEST", "LARP_LEAVES", "LARP_CARRIER_SMALL_WORDS", "LARP_CARRIER_MAX_WORDS", "LARP_CARRIER_MAX_SEGMENTS",
+    "LARP_CARRIERS", "LARP_CARRIERS_TEST", "LARP_CARRIERS_TURNS", "LARP_JUDGE", "LARP_TEXTURE_HELP", "LARP_CARD_FIRST", "LARP_ALIAS_SYNC", "LARP_VIEWS_AHEAD", "LARP_CUT_LISTS", "LARP_DRAW_FIRST", "LARP_CPU_SAMPLE", "LARP_CPU_SAMPLE_FROM", "LARP_CPU_SAMPLE_SECONDS", "LARP_CPU_SAMPLE_START", "LARP_CPU_SAMPLE_OUT", "LARP_DRIVE_BENCH", "LARP_DRIVE_LAPS", "LARP_DRIVE_SPEED", "LARP_DRIVE_STEP", "LARP_DRIVE_UP", "LARP_DRIVE_SETTLE", "LARP_DRIVE_TAPS", "LARP_DRIVE_BOOT", "LARP_DRIVE_GOD", "LARP_DRIVE_DIR", "LARP_DRIVE_DONE", "LARP_RT_COUNTS_ON_CARD", "LARP_DRY_ECHO", "LARP_OWN_LIGHTS_TURNS", "LARP_APART", "LARP_APART_TURNS", "LARP_SNAPSHOT_WIPE", "LARP_FAST_LIST", "LARP_PARTS_TURNS", "LARP_CALM_ROAD", "LARP_BOUNCE_COUNT", "LARP_SNAPSHOT_SCATTER", "LARP_DRIVE_STREAM", "LARP_STAGES", "LARP_PROFILE", "LARP_CARD_PACE", "LARP_RUN_AHEAD", "LARP_CARD_PACE_TEST", "LARP_LEAVES", "LARP_CARRIER_SMALL_WORDS", "LARP_CARRIER_MAX_WORDS", "LARP_CARRIER_MAX_SEGMENTS",
     "LARP_CARRIER_RUN_WORDS",
     "LARP_KEEP_DRAWN_PIPELINES",
     "LARP_KEEP_WORLD_LOAD",
@@ -1311,6 +1325,24 @@ mod tests {
     }
 
     #[test]
+    fn every_preset_shares_one_manifest() {
+        let of = |vars: &[(&str, &str)]| {
+            let mut p = parts();
+            p.env.extend(blob_env(vars.iter().map(|(k, v)| (OsString::from(k), OsString::from(v)))));
+            p.identity()
+        };
+        let one = of(&[("LARP_PLAY_AS", "Series S"), ("LARP_RESOLUTION", "1920x1080"), ("LARP_ULTRAWIDE", "0"), ("LARP_RT", "1")]);
+        let other = of(&[
+            ("LARP_PLAY_AS", "PC Ultra"), ("LARP_RESOLUTION", "3840x2160"), ("LARP_ULTRAWIDE", "1"), ("LARP_RT", "1"),
+            ("LARP_FRAME_GENERATION", "2"), ("LARP_DUALSENSE", "native"), ("LARP_CLAIM", "0"), ("LARP_RESTART_FILE", "C:\\x"),
+        ]);
+        assert_eq!(one, other);
+        // What does reach a sampler or a shader still counts.
+        assert_ne!(one, of(&[("LARP_RT", "0")]));
+        assert_ne!(of(&[("LARP_MIP_BIAS", "-1")]), of(&[]));
+    }
+
+    #[test]
     fn view_stripes_only_changes_runtime_locking() {
         let base = parts();
         let with = |key: &str, value: &str| {
@@ -1402,7 +1434,7 @@ mod tests {
             assert_eq!(entries.get(&name(1)), Some(&name(2)));
         }
         for key in [
-            "LARP_INPUT_SCRIPT_2", "LARP_DS_UNKNOWN", "LARP_MIP_BIAS", "LARP_SHADER_REPLACE", "LARP_DLSS_INT8",
+            "LARP_INPUT_SCRIPT_2", "LARP_DS_UNKNOWN", "LARP_MIP_BIAS", "LARP_SHADER_REPLACE",
             "LARP_MODS_DIR", "LARP_MODS_DIR_ONLY", "LARP_NO_MODS", "LARP_MNK",
             "LARP_CAPTURE_UNKNOWN", "LARP_CAPTURE_WORLD_UNKNOWN", "LARP_CAPTUREX",
             "LARP_REPLAY_UNKNOWN", "LARP_TABLE_REPLAY_UNKNOWN",
@@ -1410,7 +1442,7 @@ mod tests {
             "LARP_MIXER_CADENCE_UNKNOWN", "LARP_PIPELINE_RECOVERY_UNKNOWN",
             "LARP_FG_SPIN_US_EXTRA", "LARP_FRAME_RATE_UNKNOWN", "LARP_FRAME_PACING_UNKNOWN", "LARP_MEM_LOG_UNKNOWN",
             "LARP_SEND_AS_PREPARED_UNKNOWN",
-            "LARP_MFG_UNLOCKER", "LARP_RT", "LARP_AMD_GLASS_PREPASS", "VKD3D_CONFIG",
+            "LARP_RT", "LARP_AMD_GLASS_PREPASS", "VKD3D_CONFIG",
         ] {
             assert!(with(key).is_none(), "{key} must stay in the identity");
         }
@@ -1461,7 +1493,9 @@ mod tests {
                 }
             }
         }
-        assert!(affects_blobs(OsStr::new("LARP_MFG_UNLOCKER")));
+        // (Upstream keeps these two in the identity. Neither reaches a shader or a pipeline of the title's, and each preset has
+        // its own: with them the first start after a change of preset took 45 s more.)
+        assert!(!affects_blobs(OsStr::new("LARP_MFG_UNLOCKER")) && !affects_blobs(OsStr::new("LARP_DLSS_INT8")));
     }
 
     #[test]
@@ -1494,7 +1528,7 @@ mod tests {
         for key in [
             "LARP_PLACE_MOVE", "LARP_COPY_ADMIT_RESERVE_MB", "LARP_COPY_SLAB_BUDGET", "LARP_COPY_SLAB_BINS", "LARP_COPY_SLAB_REUSE",
             "LARP_BIND_SPARE_TRIM", "LARP_IDLE_INDIRECT_CAP_MB", "LARP_MEMORY_AHEAD",
-            "LARP_ASYNC_CLOSE", "LARP_CBV_SCRATCH_REUSE", "LARP_SECONDARY_MIP_BIAS", "LARP_ANISO_16", "LARP_FULL_REFLECTIONS",
+            "LARP_ASYNC_CLOSE", "LARP_CBV_SCRATCH_REUSE", "LARP_SECONDARY_MIP_BIAS", "LARP_ANISO_16", "LARP_FULL_REFLECTIONS", "LARP_RAW_REFLECTIONS",
         ] {
             assert!(affects_blobs(OsStr::new(&format!("{key}_EXTRA"))));
             for spelling in [key.to_owned(), key.to_ascii_lowercase()] {

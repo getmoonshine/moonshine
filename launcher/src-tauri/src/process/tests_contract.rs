@@ -44,7 +44,14 @@ fn basic() -> Env {
         ("LARP_DATA_DIR", "@/profile"),
         ("LARP_GAME_DIR", "@/game $ 雪"),
         ("LARP_SHADER_REPLACE", "@/shader-replace"),
+        ("LARP_CALM_ROAD", "1"),
+        ("LARP_LEAVES", "1"),
     ])
+}
+
+/// What the launcher asks for whenever the game itself starts, unless it is turned off.
+fn adopted() -> impl Iterator<Item = (&'static str, &'static str)> {
+    config::ENGINE_ADOPTED.iter().map(|key| (*key, "1")).chain([("LARP_PLAY_AS", "PC")])
 }
 
 fn shared() -> Env {
@@ -68,7 +75,9 @@ fn play() -> Env {
         ("LARP_OVERLAY_THEME", "ember"),
         ("LARP_PERF_OVERLAY", "0"),
         ("LARP_RAIN_FIX", "1"),
+        ("LARP_WEATHER_FIX", "1"),
     ]);
+    env.extend(adopted());
     env
 }
 
@@ -249,6 +258,7 @@ fn configured_play_and_balanced_have_distinct_environment_contracts() {
         ("LARP_VSYNC", "1"),
         ("LARP_WEATHER_FIX", "1"),
     ]);
+    expected.extend(adopted());
     assert_command(
         &action(&config, root, Kind::Play, false),
         root,
@@ -499,8 +509,8 @@ const MANAGED: &str = "
     STREAMLINE_DIR MNK_BINDINGS OVERLAY_THEME XESS_FG MFG_UNLOCKER DLSS_PRESET
     DLSS_INT8 DLSS_INT8_DIR DLSS_INT8_FG OWNED RT SUBRENDER_WORKERS LAZY_PIPELINES PERF_OVERLAY
     HIDE_PIPELINE_BANNER GAME_LANGUAGE ULTRAWIDE MODS_DIR NO_LETTERBOX NO_TEARING VSYNC ASYNC_COMPUTE
-    WEATHER_FIX RAIN_FIX DS_TRIGGERS DS_HAPTICS DS_TRIGGER_STRENGTH DS_LIGHTBAR MIP_BIAS
-    SECONDARY_MIP_BIAS ANISO_16 FULL_REFLECTIONS
+    WEATHER_FIX RAIN_FIX RADEON_SAFE PLAY_AS BOOST_FPS DS_TRIGGERS DS_HAPTICS DS_TRIGGER_STRENGTH DS_LIGHTBAR MIP_BIAS
+    SECONDARY_MIP_BIAS ANISO_16 FULL_REFLECTIONS RAW_REFLECTIONS
     KEPT_MIPS_MB DSTORAGE_CACHE_GB RESOLUTION DISPLAY_MODE HDR HDR_PAPER_WHITE FRAME_RATE FRAME_PACING UPSCALER
     UPSCALER_SCALE SHARPENING SHARPENER RR FRAME_GENERATION FRAME_GENERATOR REFLEX
     FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES

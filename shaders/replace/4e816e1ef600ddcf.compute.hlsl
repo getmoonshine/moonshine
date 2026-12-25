@@ -44,9 +44,10 @@
 // The rest is the translation as it came: every name is a number of the decompile; the stores (two of three
 // dwords, four texture stores, four atomics) are the translation's.
 //
-// Not established: the cross-lane code after X is the translation's, and its ballots, minimum and sums are
-// each host wave's over its 32 lanes where the console's are over the wave's 64; whether the tile's results
-// then stand for both halves. The translation's read at 0x1ef0 (_6363) runs in every lane, at the address
+// The cross-lane code after X: the tile's minimum, count, sums and "all the same" are over the console's 64
+// lanes, the two host waves' halves joined through `_halves`.
+//
+// The translation's read at 0x1ef0 (_6363) runs in every lane, at the address
 // register's value in the lanes outside the console's exec there, past the group-shared array (in the
 // translation as here); only lane 0's code uses what it reads.
 
@@ -90,6 +91,9 @@ struct SPIRV_Cross_Input
 // Dword 0: the program's own (console LDS dword 0: 0xc4, 0x1ef0, 0x2238, 0x2334); dword 1: the host waves'
 // counter (two host waves of 32 per console wave take their first console lane from it).
 groupshared uint _65[2];
+// The tile's figures of the two host waves of 32 lanes that run one console wave of 64: each half writes its
+// own, both read the pair (`_204` is the console lane). After Darner (GPL-3.0-or-later).
+groupshared uint _halves[2][6];
 
 uint spvPackHalf2x16(float2 value)
 {
@@ -1758,7 +1762,12 @@ void comp_main()
     float _6200 = ((_6127 == 0.0f) || (_6194 == 0.0f)) ? 0.0f : _6196;
     float _6205 = ((asuint(_6200) & 2147483647u) == 0u) ? 0.0f : max(0.0f, _6200);
     float _6206 = _6205 * _6195;
-    float _6215 = WaveActiveMin(asfloat((((-1000.0f) < _6094) || ((-1000.0f) > _6094)) ? asuint(((_6205 == 0.0f) || (_6195 == 0.0f)) ? 0.0f : _6206) : 1176256512u));
+    float _6215_half = WaveActiveMin(asfloat((((-1000.0f) < _6094) || ((-1000.0f) > _6094)) ? asuint(((_6205 == 0.0f) || (_6195 == 0.0f)) ? 0.0f : _6206) : 1176256512u));
+    // The nearest over the console's wave of 64, not over this half's 32 lanes.
+    if (WaveIsFirstLane())
+        _halves[(_204 >= 32u) ? 1u : 0u][0] = asuint(_6215_half);
+    GroupMemoryBarrierWithGroupSync();
+    float _6215 = min(asfloat(_halves[0][0]), asfloat(_halves[1][0]));
     uint _6216 = _370 + 84u;
     uint _6217 = _6216 + _6113;
     uint _6268;
@@ -1786,18 +1795,35 @@ void comp_main()
     uint4 _6303 = WaveActiveBallot(true);
     uint _6304 = _6303.x;
     bool _6305 = _204 >= 32u;
-    uint _6306 = _6305 ? 0u : _6304;
-    uint _6307 = _6305 ? _6304 : 0u;
-    uint _6309 = firstbitlow(_6307);
     uint _6315 = uint(mad(_6294, _6301, 0.5f));
-    uint _6317 = WaveReadLaneAt(_6315, ((_6306 != 0u) ? firstbitlow(_6306) : ((_6307 == 0u) ? _6309 : (_6309 + 32u))) & 31u);
-    uint4 _6320 = WaveActiveBallot(!(_6317 == _6315));
-    uint _6321 = _6320.x;
-    float _6329 = WaveActiveSum(_6294);
+    float _6329_half = WaveActiveSum(_6294);
     float _6330 = _6294 * _6294;
     float _6332 = (_6294 == 0.0f) ? 0.0f : _6330;
     uint _6333 = asuint(_6332);
-    float _6334 = WaveActiveSum(_6332);
+    float _6334_half = WaveActiveSum(_6332);
+    // The tile's lanes, first value, sums and "all the same" over the console's wave of 64. Each host wave of 32
+    // gave its own half's: a tile judged by half of its pixels, square blocks in the shadows of local lights.
+    if (_204 == 0u)
+        _halves[0][1] = _6315;
+    if (WaveIsFirstLane())
+    {
+        uint h = _6305 ? 1u : 0u;
+        _halves[h][2] = _6304;
+        _halves[h][3] = asuint(_6329_half);
+        _halves[h][4] = asuint(_6334_half);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    uint _6306 = _halves[0][2];
+    uint _6307 = _halves[1][2];
+    uint _6317 = _halves[0][1];
+    float _6329 = asfloat(_halves[0][3]) + asfloat(_halves[1][3]);
+    float _6334 = asfloat(_halves[0][4]) + asfloat(_halves[1][4]);
+    bool _differs = WaveActiveAnyTrue(_6317 != _6315);
+    if (WaveIsFirstLane())
+        _halves[_6305 ? 1u : 0u][5] = _differs ? 1u : 0u;
+    GroupMemoryBarrierWithGroupSync();
+    // Not 0 when a lane of either half differs from the first (read by its count below).
+    uint _6321 = _halves[0][5] | _halves[1][5];
     uint _6343 = asuint(asfloat(table_lists.Load<uint>((min((((_102 + 64u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0)));
     uint _6344 = min(_6343, 999999u);
     uint _6353 = asuint(asfloat(view_shifts.Load<uint>((min((min(_6343, 2097151u) << 2u), 2147483584u) >> 2u) * 4 + 0)));

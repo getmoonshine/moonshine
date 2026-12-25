@@ -632,8 +632,10 @@ pub(crate) struct PipelineFlags {
     pub(crate) hair_resolve: bool,
     window_mask: bool,
     pub(crate) writes_buffers: bool,
-    pub(crate) rr_view: bool,
-    pub(crate) rr_hit_distance: bool,
+    pub(crate) rr_reflections: Option<crate::rr::hit::Resolve>,
+    pub(crate) raw_reflections: Option<crate::rr::raw::Word>,
+    pub(crate) raw_brightness: Option<crate::rr::energy::Behind>,
+    pub(crate) raw_history: bool,
     pub(crate) rr_water: bool,
     pub(crate) split_flags: SplitFlags,
     layout: Option<TileList>,
@@ -657,8 +659,10 @@ impl PipelineFlags {
                 let t = s.translated();
                 t.stores || t.replaced
             }),
-            rr_view: stages.iter().any(|s| s.shader.hash == "71883e40620a567a"),
-            rr_hit_distance: stages.iter().any(|s| s.shader.hash == "63381c3250b287fa"),
+            rr_reflections: crate::rr::hit::resolve(hash),
+            raw_reflections: crate::rr::raw::word(hash),
+            raw_brightness: crate::rr::energy::behind(hash),
+            raw_history: crate::rr::raw::mixes_history(hash),
             // The title's water ray prepass, without and with screen-space hits.
             rr_water: matches!(hash, "049459e0c78e0d50" | "11276d0c8bbe180a"),
             split_flags: split_flags(hash),
@@ -894,10 +898,13 @@ pub(crate) enum Bound {
 const OVER: &[&str] = &[
     "0ea6fac38d096770", // DenoiseShadowMaskLDSPacked: by content
     "0f303afc7d91c03a", // TrailMapBlitBlurCombineFade_indirect: 65,536 at any size
+    "1069ceb574bc92ca", // TemporalResolveAlpha where every pixel is traced (raw reflections): 129,600 at 2160p
     "1a90e86251be0059", // IndirectApplyDiffusionInScattering: 58,320 at 2160p Quality, ~130,000 native
     "1f1fbd86759b3da2", // ProjDecalReduceClassification_Scalarized: 129,600 at 2160p
     "2dc364df5d3278b8", // FinalGather_0_1_1_0: 115,200 at 1440p
     "34992f2b65a789a5", // TemporalResolve1_Alpha: 129,600 at 2160p
+    "4031c6c05fa7ec48", // the opaque resolve where every pixel is traced: as 1069ceb574bc92ca
+    "441c0b3940ddfa2d", // TemporalResolveWater where every pixel is traced: as 1069ceb574bc92ca
     "559d9f0184e15fe3", // TraceShadowRays_Checkerboard: by content
     "71883e40620a567a", // TemporalResolve2_Opaque_FrameStatistics: 129,600 at 2160p
     "731a39171b568298", // IndirectApplyDiffusionInScattering_HeatHaze: as 1a90e86251be0059
@@ -905,6 +912,7 @@ const OVER: &[&str] = &[
     "b96880482a17f632", // ProjDecalReduceClassification_Vectorized
     "c4183d3cbee28e8e", // ProjDecalResolve_Vectorized
     "cad2edef5ecea3ba", // Transmission: 129,600 at 2160p
+    "dce085c07b9414b6", // the blur after 4031c6c05fa7ec48: a group each 8x8 pixels
     "e4a9f58e3acfcf7b", // ProjDecalResolve_Scalarized
 ];
 
@@ -1412,15 +1420,18 @@ mod tests {
         assert_eq!(empty.bound, None);
         assert!(!empty.water_resolve && !empty.guarded && !empty.writes_buffers && !empty.window_mask);
         for hash in OVER.iter().copied().chain(BOUNDED.iter().map(|s| s.0)).chain(GUARDED.iter().copied())
-            .chain(["9a33a94e28209a2f", "9A33A94E28209A2F", "63381c3250b287fa", "049459e0c78e0d50", "11276d0c8bbe180a", "unknown"])
+            .chain(["9a33a94e28209a2f", "9A33A94E28209A2F", "71883e40620a567a", "4031c6c05fa7ec48", "049459e0c78e0d50", "11276d0c8bbe180a", "unknown"])
         {
             let flags = dispatch_flags(hash, None);
             assert_eq!(flags.bound, bounded(hash), "{hash}");
             assert_eq!(flags.guarded, guarded(hash), "{hash}");
             assert_eq!(flags.split_flags, split_flags(hash), "{hash}");
             assert_eq!(flags.water_resolve, hash.eq_ignore_ascii_case("9a33a94e28209a2f"));
-            assert_eq!(flags.rr_view, hash == "71883e40620a567a");
-            assert_eq!(flags.rr_hit_distance, hash == "63381c3250b287fa");
+            assert_eq!(flags.rr_reflections, crate::rr::hit::resolve(hash));
+            assert_eq!(flags.raw_reflections, crate::rr::raw::word(hash));
+            assert_eq!(flags.raw_brightness, crate::rr::energy::behind(hash));
+            let resolves = ["71883e40620a567a", "4031c6c05fa7ec48", "9a33a94e28209a2f", "441c0b3940ddfa2d"];
+            assert_eq!(flags.rr_reflections.is_some(), resolves.contains(&hash));
             assert_eq!(flags.rr_water, ["049459e0c78e0d50", "11276d0c8bbe180a"].contains(&hash));
             #[cfg(feature = "diagnostics")]
             assert_eq!(flags.check_tag, hash.get(..8).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(u32::MAX));
