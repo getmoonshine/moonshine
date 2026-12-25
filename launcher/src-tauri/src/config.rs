@@ -111,6 +111,8 @@ pub struct LaunchOptions {
     /// Restore missing rainfall during free roam.
     pub rain_fix: bool,
     pub gpu_crash_diagnostics: bool,
+    /// Radeon cards: leaves out what makes some of them stop, like the dots of weapon sights.
+    pub radeon_safe: bool,
     #[serde(flatten, with = "ds_input")]
     pub ds_input: PlayStationInput,
     pub ds_triggers: bool,
@@ -195,6 +197,7 @@ impl Default for LaunchOptions {
             weather_fix: true,
             rain_fix: true,
             gpu_crash_diagnostics: false,
+            radeon_safe: false,
             ds_input: PlayStationInput::Auto,
             ds_triggers: true,
             ds_trigger_strength: "strong".into(),
@@ -255,7 +258,7 @@ pub(crate) const ENGINE_ADOPTED: &[&str] = &[
     "LARP_GAME_HALVES", "LARP_IDLE_TARGETS", "LARP_CARD_PACE",
 ];
 /// Off until the player turns them on. (`LARP_BOOST` is Home's switch.)
-pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_BESIDE_TURNS", "LARP_LONG_LISTS_TURNS", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
+pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_CHANGED_TURNS", "LARP_AMER_TURNS", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
 pub(crate) const PREPARE_MODES: &[&str] = &["full", "balanced", "fast"];
 pub(crate) const MIN_MEMORY_BUDGET_MB: u64 = 512;
 pub(crate) const MAX_BUDGET_MB: u64 = u64::MAX >> 20;

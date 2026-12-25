@@ -65,6 +65,7 @@ export interface LaunchOptions {
   weatherFix: boolean
   rainFix: boolean
   gpuCrashDiagnostics: boolean
+  radeonSafe: boolean
   dsInput: 'auto' | 'native' | 'sdl'
   dsTriggers: boolean
   dsTriggerStrength: string

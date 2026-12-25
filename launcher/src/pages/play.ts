@@ -186,13 +186,14 @@ function updateFactsBar(): void {
   }
 }
 
-export function graphicsSummary(): string {
+/** `named`: with the console whose detail the game loads. (On a PC preset that name only confuses.) */
+export function graphicsSummary(named = true): string {
   const profile = activeConsoleProfile()
   const up = settingValue('upscaler')
   const provider = up === 'default' ? (isNvidiaGpu() ? 'dlss' : 'fsr') : up
   const mode = displayChoice('upscaler_mode')
   return [
-    t(consoleField.choices!.find(([id]) => id === profile)![1]),
+    ...(named ? [t(consoleField.choices!.find(([id]) => id === profile)![1])] : []),
     provider === 'off' ? 'TAAU' :
       formatChoiceLabel(provider) + ' ' + formatChoiceLabel(mode === 'default' ? defaultUpscalerMode(state.config.launch.console) : mode),
     formatChoiceLabel(outputSize(state.config.launch.console, state.config.launch.resolution, state.hardware, state.config.launch.ultrawide)),

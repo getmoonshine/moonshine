@@ -175,6 +175,10 @@ pub(crate) struct HostPolicy {
     pub adaptive_driver_cache: bool,
     pub skip_amd_glass_prepass: bool,
     glass_setting: &'static str,
+    /// RX 9000: rays that lead nowhere are misses (`shader_replace`, `LARP_RAY_GUARD`).
+    pub ray_guard: bool,
+    /// Radeon, and only if the player asks (`LARP_RADEON_SAFE=1`): the programs of [`RADEON_LEFT_OUT`] are not drawn.
+    pub radeon_safe: bool,
     pub compiler_guard: bool,
     pub pipeline_worker_cap: Option<usize>,
     pub probe_large_heap: bool,
@@ -203,6 +207,15 @@ pub(crate) struct HostPolicy {
     // Snapshot for reporting. The translator owns this switch and its override.
     pub bvh_fences: bool,
 }
+
+/// Programs Radeon cards were seen to stop at or to draw wrongly, by players' crash logs. From Jaxe (`pipeline/make.rs`, GPL-3.0-or-later), after
+/// ZonX and clancy-larp. What they draw is missing: the dots of weapon sights, a thing in one dive, and one of the passes of car lamp glass.
+const RADEON_LEFT_OUT: &[(&str, &str)] = &[
+    ("06a8af4c912176a2", "weapon sights, which RX 9000 cards stop at (LARP_RADEON_SAFE)"),
+    ("4cc64e0e379e2541", "weapon sights, which Radeon cards stop at (LARP_RADEON_SAFE)"),
+    ("d36148c34da53e8c", "a draw a card stopped at in a dive (LARP_RADEON_SAFE)"),
+    ("3f1c61d954b46f31", "the prepass of car lamp glass, which sparkles (LARP_RADEON_SAFE)"),
+];
 
 impl HostPolicy {
     fn detect(
@@ -266,6 +279,12 @@ impl HostPolicy {
             adaptive_driver_cache: native_nvidia,
             skip_amd_glass_prepass: amd && !glass.unwrap_or(family == GpuFamily::Rdna3),
             glass_setting,
+            ray_guard: match setting("LARP_RAY_GUARD").as_deref().map(str::trim) {
+                Some("0") => false,
+                Some("1") => amd,
+                _ => family == GpuFamily::Rdna4 && !wine,
+            },
+            radeon_safe: amd && setting("LARP_RADEON_SAFE").as_deref().map(str::trim) == Some("1"),
             compiler_guard: cfg!(all(windows, target_env = "msvc", target_arch = "x86_64"))
                 && compiler_guard(amd, wine, setting("LARP_COMPILER_GUARD").as_deref()),
             pipeline_worker_cap: amd.then_some(8),
@@ -324,6 +343,15 @@ impl HostPolicy {
 
     pub(crate) fn skip_glass(&self, hash: &str) -> bool {
         self.skip_amd_glass_prepass && hash.eq_ignore_ascii_case("cad3ecfdcdcf2a7d")
+    }
+
+    /// Why a program is not drawn on this card, if it is not.
+    pub(crate) fn left_out(&self, hash: &str) -> Option<&'static str> {
+        if self.skip_glass(hash) {
+            return Some("the glass prepass (LARP_AMD_GLASS_PREPASS=1 draws it)");
+        }
+        let safe = self.radeon_safe.then_some(RADEON_LEFT_OUT)?;
+        safe.iter().find(|(out, _)| hash.eq_ignore_ascii_case(out)).map(|(_, why)| *why)
     }
 
     /// Adapted from @lysergia25's larpcity/larp #6204 and @dekrom's #4021.
@@ -788,6 +816,27 @@ mod tests {
         for id in [0, 0x164E, 0x731F, 0x73A4, 0x7408, 0x74A1, 0x74FF, 0x7550, 0x7590] {
             assert!(defaults(AMD, id, false).skip_amd_glass_prepass, "{id:#06x}");
         }
+    }
+
+    #[test]
+    fn the_ray_guard_is_for_rx_9000_and_safe_mode_for_radeon_that_asks() {
+        let policy = |vendor, device, wine, set: &'static [(&'static str, &'static str)]| {
+            HostPolicy::detect(Vendor::from(vendor), device, "", wine, || None, move |key| {
+                set.iter().find(|(k, _)| *k == key).map(|(_, v)| (*v).to_owned()).ok_or(VarError::NotPresent)
+            })
+        };
+        assert!(policy(AMD, 0x7550, false, &[]).ray_guard && policy(AMD, 0x7590, false, &[]).ray_guard);
+        assert!(!policy(AMD, 0x73df, false, &[]).ray_guard && !policy(AMD, 0x7550, true, &[]).ray_guard && !policy(NVIDIA, 0x7550, false, &[]).ray_guard);
+        assert!(!policy(AMD, 0x7550, false, &[("LARP_RAY_GUARD", "0")]).ray_guard);
+        assert!(!policy(NVIDIA, 0x2D05, false, &[("LARP_RAY_GUARD", "1")]).ray_guard);
+        const SAFE: &[(&str, &str)] = &[("LARP_RADEON_SAFE", "1")];
+        for (hash, _) in RADEON_LEFT_OUT {
+            assert!(policy(AMD, 0x747E, false, SAFE).left_out(hash).is_some());
+            assert_eq!(policy(AMD, 0x747E, false, &[]).left_out(hash), None);
+            assert_eq!(policy(NVIDIA, 0x2D05, false, SAFE).left_out(hash), None);
+        }
+        assert_eq!(policy(AMD, 0x7550, false, SAFE).left_out("0123456789abcdef"), None);
+        assert!(policy(AMD, 0x7550, false, &[]).left_out("cad3ecfdcdcf2a7d").is_some());
     }
 
     #[test]

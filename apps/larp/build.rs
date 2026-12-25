@@ -107,7 +107,8 @@ fn dxc() -> PathBuf {
 fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str, opt: &str) -> Result<(), String> {
     let part = to.with_extension("dxil.part");
     let run = Command::new(dxc)
-        .args(["-nologo", "-T", profile, "-E", "main", "-HV", "2021", opt, "-Qstrip_reflect"])
+        .args(["-nologo", "-T", profile, "-E", "main", "-HV", "2021", "-Qstrip_reflect"])
+        .args(opt.split(' '))
         .arg(from)
         .arg("-Fo")
         .arg(&part)
@@ -146,6 +147,15 @@ fn stage_replacements(out: &Path, built: &[PathBuf]) {
         let sidecar = out.join("nvidia-od").join("191ecaed66eea3b1.compute.dxil");
         if sidecar.is_file() {
             stage(&dir.join("nvidia-od"), &[sidecar]);
+        }
+        let amer: Vec<PathBuf> = std::fs::read_dir(out.join("amer")).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "dxil" || e == "cbvs")).collect();
+        if !amer.is_empty() {
+            stage(&dir.join("amer"), &amer);
+        }
+        let guarded = out.join("radeon-rays").join("6d7fe7745ab9c6d8.compute.dxil");
+        if guarded.is_file() {
+            stage(&dir.join("radeon-rays"), &[guarded]);
         }
     }
 }
@@ -264,9 +274,44 @@ fn replacements() {
                 jobs.push((path.as_path(), od, profile, "-Od"));
             }
         }
+        if name == "6d7fe7745ab9c6d8.compute" {
+            let dir = out.join("radeon-rays");
+            std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+            println!("cargo:rerun-if-changed={}", dir.display());
+            let guarded = dir.join(format!("{name}.dxil"));
+            if !fresh(&guarded) {
+                jobs.push((path.as_path(), guarded, profile, "-O3 -DLARP_RAY_GUARD=1"));
+            }
+        }
     }
     compile_pending(jobs, &mut failed);
     assert!(failed.is_empty(), "replacement shaders:\n{}", failed.join("\n"));
+    // Amer's, for `LARP_AMER=1` (`shaders/amer/README.md`): a test, so one that does not build is left out and does not stop the rest.
+    let mut jobs = Vec::new();
+    let amer = out.join("amer");
+    std::fs::create_dir_all(&amer).unwrap_or_else(|e| panic!("{}: {e}", amer.display()));
+    println!("cargo:rerun-if-changed={}", amer.display());
+    let mut theirs: Vec<PathBuf> = std::fs::read_dir(shaders.join("amer")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    theirs.sort();
+    for path in theirs.iter().filter(|p| p.extension().is_some_and(|e| e == "cbvs")) {
+        let to = amer.join(path.file_name().expect("a file"));
+        std::fs::copy(path, &to).unwrap_or_else(|e| panic!("{}: {e}", to.display()));
+    }
+    for path in theirs.iter().filter(|p| p.extension().is_some_and(|e| e == "hlsl")) {
+        let Some(name) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+        let Some(profile) = profile(name) else {
+            failed.push(format!("{}: not a program's name", path.display()));
+            continue;
+        };
+        let to = amer.join(format!("{name}.dxil"));
+        if !modified(&to).is_some_and(|made| Some(made) >= modified(path) && Some(made) >= include) {
+            jobs.push((path.as_path(), to, profile, "-O3 -enable-16bit-types"));
+        }
+    }
+    compile_pending(jobs, &mut failed);
+    for why in failed.drain(..) {
+        println!("cargo:warning=Amer's shader left out: {}", why.replace(['\r', '\n'], " "));
+    }
     position_readers(&files, &out);
     stage_replacements(&out, &built);
 }

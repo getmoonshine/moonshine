@@ -54,12 +54,15 @@ use crate::host::{HostList, host};
 
 /// `LARP_OBJECT_DIRECT` (off by default): buffer objects written in place.
 mod objdirect;
+/// `LARP_CHANGED`: only the blocks of a buffer object that changed go up.
+pub(crate) mod changed;
 
 /// `LARP_OBJECT_DIRECT`'s line with the frame line, when in use, and the
 /// lines of the closes' uploads ([`owned_upload`]).
 pub(crate) fn object_direct_line(frames: f64) {
     objdirect::line(frames);
     unchanged::line(frames);
+    changed::line(frames);
     OWNED_WRITERS.line(frames);
 }
 
@@ -181,6 +184,8 @@ pub(crate) struct Shadow {
     /// upload carried, for a close that would send the same again
     /// ([`unchanged`]).
     sent: unchanged::Sent,
+    /// The blocks its newest upload carried ([`changed`]).
+    blocks: changed::Blocks,
     /// Held by a close of the copy that reads with the uploads' lock let go
     /// ([`close_off_lock`]), from before its cut until its bytes are in
     /// its piece: closes of one copy cut and read one after the other.
@@ -2884,6 +2889,7 @@ impl Shadow {
             uploaded: None,
             object_direct: None,
             sent: unchanged::Sent::new(),
+            blocks: changed::Blocks::new(),
             closing: Mutex::new(()),
             readback: None,
             held: Default::default(),
@@ -5059,6 +5065,8 @@ pub(crate) struct OwnedSend {
     /// The upload arena it was cut from (`crate::staging::Piece`); none for
     /// a buffer of its own, which the caller retires once it is on the queue.
     arena: Option<usize>,
+    /// What of it goes to the card (none: all; [`changed`]).
+    parts: Option<changed::Parts>,
 }
 
 impl OwnedSend {
@@ -5536,7 +5544,6 @@ mod unchanged {
     }
 
     /// The hash of `bytes`.
-    #[cfg(any(test, feature = "diagnostics"))]
     pub(super) fn hash(bytes: &[u8]) -> u64 {
         let whole = bytes.len() - bytes.len() % STRIPE;
         let mut hasher = Hasher::new();
@@ -5980,12 +5987,13 @@ fn close_off_lock(shadow: &Arc<Shadow>, why: Upload) {
     if matches!(look, unchanged::Look::Probe) && unchanged::same(shadow) {
         return;
     }
+    let parts = changed::begins(shadow);
     let mut made: Option<crate::staging::Made> = None;
     loop {
         let mut sends = OWNED_SENDS.lock().unwrap_or_else(|e| e.into_inner());
         match sends.staging.cut_from(shadow.len, &mut made) {
             Ok(piece) => {
-                let (data, cut) = queue(&mut sends, piece, shadow.clone());
+                let (data, cut) = queue(&mut sends, piece, shadow.clone(), parts.clone());
                 let writing = OWNED_WRITERS.enter(sends.generation);
                 drop(sends);
                 // (Made for another length: dropped unlocked.)
@@ -5999,6 +6007,11 @@ fn close_off_lock(shadow: &Arc<Shadow>, why: Upload) {
                 let into = unsafe { std::slice::from_raw_parts_mut(data, shadow.len as usize) };
                 #[cfg(test)]
                 close_upload_tests::copying();
+                if let Some(parts) = &parts {
+                    changed::fill(shadow, cut, into, parts);
+                    drop(writing);
+                    return;
+                }
                 let hashed = matches!(look, unchanged::Look::Learn);
                 if let Some(hash) = fill(shadow, why, into, hashed) {
                     shadow.sent.carried(cut, hash);
@@ -6124,12 +6137,17 @@ fn fill(shadow: &Shadow, why: Upload, into: &mut [u8], hashed: bool) -> Option<u
 /// `piece` (of `shadow.len` bytes at least) joins the uploads waiting.
 /// Returns where the piece's bytes are written, and the number of this cut
 /// among the copy's ([`unchanged::Sent::cut`]).
-fn queue(sends: &mut Sends, piece: crate::staging::Piece, shadow: Arc<Shadow>) -> (*mut u8, u64) {
+fn queue(
+    sends: &mut Sends,
+    piece: crate::staging::Piece,
+    shadow: Arc<Shadow>,
+    parts: Option<changed::Parts>,
+) -> (*mut u8, u64) {
     let crate::staging::Piece { buffer: upload, offset, data, arena } = piece;
     let (dst_at, len) = (shadow.base_offset(), shadow.len);
     let cut = shadow.sent.cut();
     objdirect::queued(&shadow);
-    sends.sends.push(OwnedSend { copy: shadow, upload, dst_at, offset, len, arena });
+    sends.sends.push(OwnedSend { copy: shadow, upload, dst_at, offset, len, arena, parts });
     OWNED_WAITING.store(true, Ordering::Release);
     (data, cut)
 }
@@ -6149,7 +6167,7 @@ fn owned_upload_held(
     fill(&shadow, why, into, false);
     // A close transfers its lookup reference to the queue. Only first use
     // needs another reference because lookup also returns the copy.
-    queue(&mut sends, piece, shadow);
+    queue(&mut sends, piece, shadow, None);
 }
 
 /// Whether uploads of taken buffers or buffer objects wait for a
@@ -6182,7 +6200,7 @@ pub(crate) fn owned_sends(number: u64) -> Vec<OwnedSend> {
         (sends, generation)
     };
     OWNED_WRITERS.wait(generation);
-    sends
+    changed::parted(sends)
 }
 
 /// `heapfeed::cut`'s second epoch bump for object-direct writes: under

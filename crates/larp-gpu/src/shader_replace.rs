@@ -340,6 +340,8 @@ impl File {
     }
 }
 
+/// Sorts the reflections' rays (`RaytraceVBuffer_RayBinning`): RX 9000 cards stop at it now and then.
+const RAY_SORT: ReplacementKey = (ReplacementHash(0x6d7f_e774_5ab9_c6d8), "compute");
 // #585 (KleynArt): compiling the old flat tiled-shadow shader can exhaust
 // system memory on Blackwell with the 616-620 Windows drivers (#552, #576).
 const SHADOW: ReplacementKey = (ReplacementHash(0x191e_caed_66ee_a3b1), "compute");
@@ -436,6 +438,8 @@ struct Replacements {
     files: HashMap<ReplacementKey, File>,
     // The folder opens before adapter selection. Only the affected host activates this file.
     shadow_od: OnceLock<Option<File>>,
+    /// [`RAY_SORT`] with the ray guard, where the card is one that needs it.
+    ray_guard: OnceLock<Option<File>>,
 }
 
 /// The usable files of the folder, or why the folder was not read.
@@ -548,6 +552,9 @@ impl Replacements {
                 "shader replacements: the calmer road does not fit this card's heap or the texture sharpness: the game's own is used"));
             return None;
         }
+        if key == RAY_SORT && crate::host::ray_guard() {
+            return Some(self.guarded_rays(base).unwrap_or(base));
+        }
         if !self.needs_sidecar(key, use_od) {
             return Some(base);
         }
@@ -565,6 +572,29 @@ impl Replacements {
                     result => {
                         let why = result.err().unwrap_or_else(|| "identical to the optimized shader".to_owned());
                         tracing::warn!(file = %path.display(), %why, "Blackwell 616-620: skipping shadow replacement");
+                        None
+                    }
+                }
+            })
+            .as_ref()
+    }
+
+    /// [`RAY_SORT`]'s build with the ray guard. One that is missing or reads anything else leaves the plain one.
+    fn guarded_rays(&self, base: &File) -> Option<&File> {
+        self.ray_guard
+            .get_or_init(|| {
+                let path = base.path.parent()?.join("radeon-rays").join(base.path.file_name()?);
+                match load(&path) {
+                    Ok((_, mut guarded)) if guarded.bytes != base.bytes => {
+                        guarded.views.clone_from(&base.views);
+                        guarded.interface.clone_from(&base.interface);
+                        guarded.heap = base.heap;
+                        tracing::info!(file = %path.display(), "RX 9000: the reflections' rays with the ray guard (LARP_RAY_GUARD=0: without)");
+                        Some(guarded)
+                    }
+                    result => {
+                        let why = result.err().unwrap_or_else(|| "the same as the plain one".to_owned());
+                        tracing::warn!(file = %path.display(), %why, "RX 9000: no ray guard, the plain shader is used");
                         None
                     }
                 }
@@ -696,6 +726,48 @@ fn retired(name: &str) -> bool {
     RETIRED.iter().filter(|r| !(REPAIRED.contains(r) && leaves())).any(|r| name.strip_prefix(r).is_some_and(|rest| rest.starts_with('.')))
 }
 
+/// Whether Amer's shaders are used (`LARP_AMER=1`, a test; `shaders/amer/README.md`).
+fn amer() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_AMER").is_ok_and(|v| v.trim() == "1") || amer_in_turns())
+}
+
+/// Whether they take turns with what they stand in for (`LARP_AMER_TURNS=1`).
+pub(crate) fn amer_in_turns() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_AMER_TURNS").is_ok_and(|v| v.trim() == "1"))
+}
+
+/// Whether the replacement of `hash` is one of Amer's.
+pub(crate) fn is_amers(hash: &str, stage: &str) -> bool {
+    file(hash, stage).is_some_and(|f| f.path.parent().is_some_and(|p| p.ends_with("amer")))
+}
+
+/// The dword of user data in which Amer's graphics programs, as changed here, expect the host's zero (`USER_ZERO`).
+/// Where the translation has it elsewhere, or has none (cards that are not NVIDIA's), theirs is not used.
+const AMER_ZERO: &[(&str, u32)] = &[
+    ("1cd9bc634417a981", 15),
+    ("78a7a69c077ecfdc", 15),
+    ("19acd330dacc8f32", 17),
+    ("2af15279e972b948", 17),
+    ("3b8e20bfbc47af72", 17),
+    ("3084ebdc38f9b9ec", 17),
+    ("41a3abc010f0e04d", 17),
+    ("005fe88ec1bdc0c7", 17),
+    ("093c64546c55554e", 17),
+    ("0979c5189155cf3f", 17),
+    ("41b1fbed3ee9b8ff", 17),
+    ("4ee6e34d8e008c63", 17),
+    ("ef5409053e14aa82", 17),
+];
+
+/// Why Amer's program `hash` cannot stand in for what `host` binds, if so.
+fn amer_unfit(hash: &str, host: &HostShader) -> Option<String> {
+    let wanted = AMER_ZERO.iter().find(|(h, _)| *h == hash)?.1;
+    let has = host.user_data.iter().find(|u| u.root == RootType::Other(larp_shader::emit::USER_ZERO)).map(|u| u.index);
+    (has != Some(wanted)).then(|| format!("Amer's: the host's zero is at dword {has:?}, not {wanted}"))
+}
+
 fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
     let mut files = HashMap::new();
     let mut refused = 0u64;
@@ -708,6 +780,12 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
         if path.is_file() && !path.file_name().and_then(|n| n.to_str()).is_some_and(retired) {
             paths.push(path);
         }
+    }
+    if amer() {
+        let theirs: Vec<PathBuf> = std::fs::read_dir(dir.join("amer")).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "dxil" || e == "cbvs") && !paths.iter().any(|ours| ours.file_name() == p.file_name())).collect();
+        tracing::info!(count = theirs.iter().filter(|p| p.extension().is_some_and(|e| e == "dxil")).count(), "shader replacements: Amer's shaders are asked for (LARP_AMER=1)");
+        paths.extend(theirs);
     }
     paths.sort();
     if calm_road() && !paths.iter().any(|p| p.file_name().and_then(|n| n.to_str()) == Some("d4f7cbbbf181e452.pixel.dxil")) {
@@ -947,7 +1025,7 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
         refused,
         "shader replacements: folder read"
     );
-    Ok(Replacements { files, shadow_od: OnceLock::new() })
+    Ok(Replacements { files, shadow_od: OnceLock::new(), ray_guard: OnceLock::new() })
 }
 
 /// The (hash, stage name, stage) a file of the folder is for, by its name:
@@ -1540,6 +1618,13 @@ fn with_views(host: &HostShader, views: &[View]) -> Result<HostShader, String> {
 /// declares added to the interface. The file's path when it did.
 pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static Path> {
     let file = file(hash, stage)?;
+    if file.path.parent().is_some_and(|p| p.ends_with("amer"))
+        && let Some(why) = amer_unfit(hash, host)
+    {
+        REFUSED.fetch_add(1, Relaxed);
+        tracing::warn!(hash, stage, "shader replacement refused: {why}; the translation is used");
+        return None;
+    }
     let mut with = match with_views(host, &file.views) {
         Ok(with) => with,
         Err(why) => {
@@ -2144,6 +2229,7 @@ mod tests {
         let folder = |base, od: Option<u8>| Replacements {
             files: [(SHADOW, file(base)), (pixel, file(3)), (other, file(4))].into(),
             shadow_od: od.map_or_else(OnceLock::new, |byte| OnceLock::from(Some(file(byte)))),
+            ray_guard: OnceLock::new(),
         };
         let mut portable = folder(1, None);
         let without_face = portable.identity(false);
@@ -2304,6 +2390,7 @@ mod tests {
         let folder = Replacements {
             files: std::collections::HashMap::from([(promoted_key, promoted_file), (plain_key, plain_file)]),
             shadow_od: OnceLock::new(),
+            ray_guard: OnceLock::new(),
         };
         // With promotions disabled on this thread, the promoted replacement is cleanly
         // bypassed (`None`, zero refusals) while non-promoted replacements stay active.

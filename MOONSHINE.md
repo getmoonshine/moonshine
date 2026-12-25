@@ -1,4 +1,4 @@
-# Moonshine 4.79
+# Moonshine 4.83
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -9,6 +9,15 @@ it has a settings folder of its own (`app.moonshine.public`), no Engine page, an
 `MOONSHINE_UPDATE_URL`: the newest release on github.com/getmoonshine/moonshine. `MAKE INSTALLER.bat` writes the `moonshine-update.json` that belongs there.
 
 Font: Host Grotesk, SIL Open Font License (`launcher/src/fonts/OFL-*.txt`).
+
+## Radeon cards (new in 4.80; none of it was tested on a Radeon card by us)
+
+Both are from Jaxe 2026.12.24.2 (GPL-3.0-or-later, github.com/JaxeMaster/Jaxe), after reports and work of ZonX, clancy-larp and their players.
+
+- **Ray guard** (RX 9000, on by itself; `LARP_RAY_GUARD=0` without, `=1` on any Radeon). Some of these cards stop at the program that sorts the reflections' rays. They use a
+  second build of `6d7fe7745ab9c6d8` (`shader-replace/radeon-rays`), in which a ray from or to nowhere, or without a direction, is a miss. Other cards use the plain one, byte for byte.
+- **Radeon safe mode** (off; Settings, Game, Fixes; `LARP_RADEON_SAFE=1`). Leaves out four draws that Radeon cards were seen to stop at or to draw wrongly
+  (`vendor.rs`, `RADEON_LEFT_OUT`). The dots of weapon sights go missing with it, so it is for those whose game crashes.
 
 ## Presets
 
@@ -205,6 +214,14 @@ frames in 19 turns against 20 in 59; with the layer's waits as well it was 0.35 
 stays with the draws, as we split that job. `beside the draws:` lines count.
 Tried in 4.77, taken out in 4.78: naming the work of texture changes the game says "anything" of (`LARP_EXACT_WAITS`). It never says that: 0 of some 1,900 a frame.
 `LARP_LONG_LISTS_TURNS=1` (a test, new in 4.78): only lists of 640 draws and more are cut (`LARP_CUT_LISTS`, `list/thin/cut.rs`), in turns with plain frames.
+
+`LARP_CHANGED_TURNS=1` (a test, new in 4.81) and `LARP_CHANGED=1` (off by default, not proven): of a buffer the game writes again only the 4 KB blocks that changed go to the
+card (`crates/larp-gpu/src/shadow/changed.rs`). Before, some 16 MB a frame went up whole, and five submissions a frame stood behind it. `only changes sent` lines count both.
+`LARP_AMER_TURNS=1` (new in 4.83: in turns with plain frames, each such pipeline made twice) and `LARP_AMER=1` (all the time; new in 4.82), a test, not proven: 21 shaders of Moriz Brasco's Amer 6.0.4 (GPL-3.0-or-later, github.com/MorizBrasco/amer) in place of translated ones: car paint, main
+lighting, cutouts in depth, people's meshes, fog, culling (`shaders/amer`). One that does not fit is refused in the log and the translation stays.
+`LARP_ECHO=1` (off by default, new in 4.81, on with that test): half a second in ten, counts how many draws and compute jobs were there in the two frames before, by
+what of them is the same (`crates/larp-gpu/src/list/thin/echo.rs`, `echo:` lines). It changes nothing: it is to say whether kept translations are worth writing.
+Since 4.81 `LARP_BESIDE_TURNS` and `LARP_LONG_LISTS_TURNS` are off the launcher's page: tested twice, nothing won.
 
 `LARP_DLSS_STABILISE=1` (off by default, new in 4.9, from LarpCity 1.4-rc.3; `strong`: on more of the picture): takes out the fine grain the game's half-size
 ray-traced shadows and reflections leave, which DLSS keeps as detail. Runs between DLSS and the sharpening (`crates/larp-gpu/src/stabilise.rs`).

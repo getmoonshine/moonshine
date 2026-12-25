@@ -442,6 +442,9 @@ fn build_for_adapter(
     // GPU crash diagnostics: the engine's device-removed data (DRED) switch,
     // set only when on. Not managed: a `LARP_D3D12_DRED` a user set by hand
     // is a diagnostic override and still reaches the game with this off.
+    if launch.radeon_safe {
+        child.env("LARP_RADEON_SAFE", "1");
+    }
     if launch.gpu_crash_diagnostics {
         child.env("LARP_D3D12_DRED", "1");
     }

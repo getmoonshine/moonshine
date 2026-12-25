@@ -338,6 +338,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'Compile shaders on demand',
     description: 'Starts faster, but each new area stutters the first time you see it.',
   },
+  radeonSafe: {
+    label: 'Radeon safe mode',
+    description: 'Try this if the game crashes on your AMD card, or car lights flicker like TV static. The dots in weapon sights go missing while it is on. Does nothing on other cards.',
+  },
   gpuCrashDiagnostics: {
     label: 'GPU crash diagnostics',
     description: 'Records extra detail for crash reports. Slightly lowers the frame rate.',

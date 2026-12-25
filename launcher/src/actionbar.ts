@@ -52,7 +52,7 @@ function statusText(): [string, string] {
   const active = activeConsole()
   if (active) return [t(active.name), describeConsole(active.id)]
   const preset = graphicsPresets().find(matchesPreset)
-  return [t('PC'), [preset ? t(preset.label) : t('Custom'), graphicsSummary()].join(listSeparator())]
+  return [t('PC'), [preset ? t(preset.label) : t('Custom'), graphicsSummary(false)].join(listSeparator())]
 }
 
 function activityText(): string {

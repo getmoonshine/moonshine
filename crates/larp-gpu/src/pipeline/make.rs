@@ -553,7 +553,8 @@ impl Pending {
         }
         let build = || match &self.base {
             _ if self.shaders.iter().any(|shader| left_out_on_amd(&shader.hash)) => {
-                tracing::info!(pipeline = %self.key, "skipping AMD glass prepass (LARP_AMD_GLASS_PREPASS=1 forces compilation)");
+                let why = self.shaders.iter().find_map(|shader| crate::vendor::policy().left_out(&shader.hash)).unwrap_or_default();
+                tracing::info!(pipeline = %self.key, why, "not drawn on this Radeon card");
                 None
             }
             None => HostPipeline::new(&self.shaders, self.graphics.as_deref(), false),
@@ -3331,7 +3332,7 @@ fn total_ram_gib() -> Option<u64> {
 }
 
 pub(crate) fn left_out_on_amd(hash: &str) -> bool {
-    crate::vendor::policy().skip_glass(hash)
+    crate::vendor::policy().left_out(hash).is_some()
 }
 
 /// The most pipeline workers a PC's physical memory lets compile concurrently

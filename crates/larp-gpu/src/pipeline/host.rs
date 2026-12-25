@@ -1163,6 +1163,8 @@ pub(crate) struct HostPipeline {
     /// Parallel to built.stages, empty unless sharing or content replay needs it.
     pub(crate) view_uses: Box<[StageViews]>,
     pub(crate) share_inputs: bool,
+    /// With `LARP_AMER_TURNS=1`: the same without Amer's shaders, for the plain turns ([`crate::lab`]).
+    without_amer: Option<Box<HostPipeline>>,
 }
 
 /// Index into the finished stage's consumer arrays. They already carry
@@ -1504,6 +1506,32 @@ impl HostPipeline {
             None if inline_only => with_inline_retry(build)?,
             None => build()?,
         };
+        let without_amer = if !quad && crate::shader_replace::amer_in_turns()
+            && built.stages.iter().any(|s| s.translated().replaced && crate::shader_replace::is_amers(&s.shader.hash, s.shader.stage))
+        {
+            let plain = BuiltPipeline::build(shaders, g, quad, true, lean).map(Self::finished);
+            if plain.is_none() {
+                tracing::warn!(?shaders, "Amer's shaders: no plain twin, this pipeline is the same in every turn");
+            }
+            plain.map(Box::new)
+        } else {
+            None
+        };
+        let mut made = Self::finished(built);
+        made.without_amer = without_amer;
+        Some(made)
+    }
+
+    /// The pipeline for draws now: itself, or its twin without Amer's shaders in a plain turn.
+    #[inline(always)]
+    pub(crate) fn of_this_turn(&self) -> &Self {
+        match &self.without_amer {
+            Some(plain) if !crate::lab::on(crate::lab::Idea::Amer) => plain,
+            _ => self,
+        }
+    }
+
+    fn finished(built: BuiltPipeline) -> Self {
         // Derive bind-only metadata after all root-budget and fallback retries.
         for stage in &built.stages {
             stage.plan.promoted_slots.get_or_init(|| {
@@ -1521,9 +1549,9 @@ impl HostPipeline {
             crate::draw::promoted_content_replay_enabled().then_some(static_data_params),
         );
         let indirect = crate::indirect::PipelineFlags::new(&built.stages);
-        Some(HostPipeline {
-            built, indirect, first_bind: FirstBind::default(), static_data_params, rtas_params, view_uses, share_inputs,
-        })
+        HostPipeline {
+            built, indirect, first_bind: FirstBind::default(), static_data_params, rtas_params, view_uses, share_inputs, without_amer: None,
+        }
     }
 }
 

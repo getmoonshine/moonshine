@@ -250,6 +250,12 @@ export const launchFields: LaunchFieldMeta[] = [
     choices: [['full', 'Full'], ['balanced', 'Balanced'], ['fast', 'Fast']],
   },
   {
+    key: 'radeonSafe',
+    label: 'Radeon safe mode',
+    description: 'For AMD cards that crash.',
+    control: 'toggle',
+  },
+  {
     key: 'gpuCrashDiagnostics',
     label: 'GPU crash details',
     description: 'Logs extra crash info for bug reports. Slightly lowers FPS.',
@@ -573,6 +579,7 @@ export const advancedEngineFields: string[] = [
   'asyncCompute',
   'prepareMode',
   'lazyPipelines',
+  'radeonSafe',
   'gpuCrashDiagnostics',
   'subrenderWorkers',
   'mipBias',

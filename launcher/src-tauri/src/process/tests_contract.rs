@@ -158,6 +158,7 @@ fn configured_play_and_balanced_have_distinct_environment_contracts() {
         weather_fix: true,
         rain_fix: false,
         gpu_crash_diagnostics: true,
+        radeon_safe: false,
         ds_input: PlayStationInput::Sdl,
         ds_triggers: false,
         ds_trigger_strength: "weak".into(),

@@ -45,9 +45,33 @@ function pcs(): string {
       class="preset pc" role="radio" id="home-${id}" data-action="pick-console" data-console="${id}" title="${tx(hint)}" aria-checked="${on}"${locked}>
       ${picture.replace(/moon-lit-\d+/g, 'moon-' + id)}<span class="preset-text"><strong>${tx(name)}</strong><small>${esc(line)}</small></span>
       ${id === suggested ? `<em>${tx('Suggested')}</em>` : ''}</button>`
-  return pcPresets.map(p => card(p.id, moon(p.moon), p.label, describeConsole(p.id), p.hint, p === current)).join('')
+  return pcPresets.map(p => card(p.id, moon(p.moon), p.name, describeConsole(p.id), p.hint, p === current)).join('')
     + card('own', glyph('pc'), 'Custom', t('Yours to change'), 'Your own settings. The presets never touch them.', !current)
 }
+
+type Family = 'console' | 'pc'
+/** Which half is in use: a console, or this PC with settings of its own. */
+const playing = (): Family => (consoles.some(c => c === activeConsole()) ? 'console' : 'pc')
+/** The half that is looked at, while it is not the one in use. */
+let looking: Family | undefined
+const shown = (): Family => looking ?? playing()
+
+/** One or the other: a PC preset stands in for a console, it does not adjust it. */
+function families(): string {
+  const tab = (id: Family, name: string) => `<button type="button" role="tab" id="home-tab-${id}" class="seg-btn" data-family="${id}"
+      aria-controls="home-looks" aria-selected="${shown() === id}">${tx(name)}</button>`
+  return tab('console', 'Play like a console') + tab('pc', 'Built for PC')
+}
+
+function familyLine(): string {
+  const now = activeConsole()?.name ?? t('Custom')
+  if (shown() !== playing()) return t('You are set to {0}. Pick one here to switch to it.', now)
+  return shown() === 'console'
+    ? t('The picture and the frame rate that console has.')
+    : t('Made for your graphics card, in place of a console.')
+}
+
+const cards = () => (shown() === 'console' ? presets() : pcs())
 
 const boosted = () => !isOff('LARP_BOOST')
 
@@ -87,9 +111,10 @@ function render(): string {
       <p id="home-card">${esc(compactGpuName(state.hardware?.gpu))}</p>
       <button type="button" class="btn ghost" id="home-prepare" data-action="prepare-play">${tx('Prepare shaders, then play')}</button></header>
     <p class="first-start" id="home-first">${esc(firstStart())}</p>
-    <div class="presets" id="home-looks" role="radiogroup" aria-label="${tx('Play as')}">${presets()}</div>
+    <div class="families"><div class="family-tabs" id="home-families" role="tablist" aria-label="${tx('Play as')}">${families()}</div>
+      <p id="home-family-line">${esc(familyLine())}</p></div>
+    <div class="presets" id="home-looks" data-family="${shown()}" role="radiogroup" aria-labelledby="home-tab-${shown()}">${cards()}</div>
     ${boost()}
-    <div class="presets pcs" id="home-pcs" role="radiogroup" aria-label="${tx('PC presets')}">${pcs()}</div>
   </div>`
 }
 
@@ -103,7 +128,13 @@ export function refreshHome(): void {
   set('home-first', firstStart())
   const toggle = el<HTMLInputElement>('home-boost')
   if (toggle && toggle.checked !== boosted()) toggle.checked = boosted()
-  for (const [id, html] of [['home-looks', presets()], ['home-pcs', pcs()]]) {
+  set('home-family-line', familyLine())
+  const looks = el('home-looks')
+  if (looks) {
+    looks.dataset.family = shown()
+    looks.setAttribute('aria-labelledby', 'home-tab-' + shown())
+  }
+  for (const [id, html] of [['home-families', families()], ['home-looks', cards()]]) {
     const host = el(id)
     if (!host || html === drawn[id]) continue
     drawn[id] = html
@@ -118,12 +149,30 @@ export function refreshHome(): void {
   }
 }
 
+/** Looks at a half; the one in use is followed again. */
+function look(family: Family): void {
+  looking = family === playing() ? undefined : family
+  refreshHome()
+}
+
 let listening = false
 function mounted(): void {
+  looking = undefined
   for (const id of Object.keys(drawn)) delete drawn[id]
   if (!listening) {
     listening = true
     window.addEventListener('vram-read', refreshHome)
+    document.addEventListener('click', event => {
+      const tab = (event.target as HTMLElement | null)?.closest<HTMLElement>('#home-families [data-family]')
+      if (tab) look(tab.dataset.family as Family)
+    })
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (!(event.target as HTMLElement | null)?.closest('#home-families')) return
+      event.preventDefault()
+      look(shown() === 'console' ? 'pc' : 'console')
+      el('home-tab-' + shown())?.focus()
+    })
     document.addEventListener('change', event => {
       if ((event.target as HTMLElement | null)?.id !== 'home-boost') return
       void readHolders()

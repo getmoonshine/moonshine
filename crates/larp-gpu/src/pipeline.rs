@@ -2528,7 +2528,7 @@ pub(crate) fn host_pipeline<'a>(this: This) -> Option<&'a host::HostPipeline> {
     if this.is_null() {
         return None;
     }
-    make::ready(&pipeline(this).host)
+    make::ready(&pipeline(this).host).map(host::HostPipeline::of_this_turn)
 }
 
 /// Non-blocking peek of a title pipeline's host pipeline for read-only draw

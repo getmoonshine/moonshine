@@ -101,6 +101,11 @@ if (Test-Path "$pack\nvidia-od") {
   New-Item -ItemType Directory -Force "$stage\shader-replace\nvidia-od" | Out-Null
   Get-ChildItem "$pack\nvidia-od" -File | Where-Object { $_.Name -match $name } | Copy-Item -Destination "$stage\shader-replace\nvidia-od"
 }
+# The build of one of them for RX 9000 cards, made with the core above.
+$rays = "$src\target\shader-replace\radeon-rays"
+if (-not (Test-Path "$rays\6d7fe7745ab9c6d8.compute.dxil")) { Fail 'the shader for RX 9000 cards was not built' }
+New-Item -ItemType Directory -Force "$stage\shader-replace\radeon-rays" | Out-Null
+Copy-Item "$rays\6d7fe7745ab9c6d8.compute.dxil" "$stage\shader-replace\radeon-rays"
 if (@(Get-ChildItem "$stage\shader-replace" -File).Count -lt 100) { Fail "too few shaders in $pack" }
 # Nothing that goes out may name this PC or its user.
 $latin = [Text.Encoding]::GetEncoding(28591)

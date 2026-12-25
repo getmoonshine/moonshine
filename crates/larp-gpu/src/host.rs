@@ -3879,6 +3879,11 @@ pub(crate) fn shadow_od() -> bool {
     HOST.get().and_then(|h| h.as_ref().ok()).is_some_and(|host| host.shadow_od)
 }
 
+/// Whether this card has the reflections' rays guarded (`shader_replace`). Offline there is no card, and the plain shader is prepared.
+pub(crate) fn ray_guard() -> bool {
+    HOST.get().and_then(|h| h.as_ref().ok()).is_some() && crate::vendor::policy().ray_guard
+}
+
 fn adapter_luid(desc: &DXGI_ADAPTER_DESC1) -> String {
     format!("{:08x}:{:08x}", desc.AdapterLuid.HighPart as u32, desc.AdapterLuid.LowPart)
 }

@@ -95,6 +95,7 @@ pub(crate) fn on() -> bool {
 }
 
 mod adapt;
+mod echo;
 pub(crate) mod cut;
 #[cfg(windows)]
 mod sight;
@@ -360,6 +361,7 @@ fn deferring() -> bool {
 /// `LARP_DEFER_LISTS=auto`, tells [`adapt`], which may switch who translates.
 pub(crate) fn frame(now: std::time::Instant) {
     if on() {
+        echo::frame(now);
         scheduling_line(now);
         if let Some(shed) = adaptive_shed() {
             // Producers publish under DirectStorage/mip locks. Recount
@@ -2443,6 +2445,8 @@ static BACKS: [Mutex<Vec<usize>>; 2] = [Mutex::new(Vec::new()), Mutex::new(Vec::
 /// are made on.
 pub(crate) struct Recording {
     kind: u32,
+    /// What [`echo`] keeps of it, while it looks.
+    echo: Mutex<Option<Box<echo::Echo>>>,
     inner: Mutex<Inner>,
     /// Translated to its end.
     done: AtomicBool,
@@ -2599,6 +2603,7 @@ impl Recording {
             }),
             done: AtomicBool::new(false),
             cut: AtomicBool::new(false),
+            echo: Mutex::new(None),
             required: AtomicBool::new(false),
             waiters: std::sync::atomic::AtomicU32::new(0),
             back_ptr: std::sync::atomic::AtomicUsize::new(0),
@@ -5231,6 +5236,7 @@ fn at_slice<T>(w: &[u64], from: usize, count: usize) -> &[T] {
 /// one closed it. A recording let go of passes its calls over (all but
 /// its reset and close, and the upload blocks it took).
 fn translate(list: This, stream: &[u64], recording: &Recording) -> (u64, bool) {
+    echo::look(stream, &recording.echo);
     let mut progress = Progress { calls: 0, skip: recording.abandoned.load(Acquire), counts: ChunkCounts::default(), timed: slow::late() };
     let mut commands = commands(stream);
     let mut closed = false;
