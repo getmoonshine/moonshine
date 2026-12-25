@@ -1,4 +1,4 @@
-# Moonshine 4.75
+# Moonshine 4.76
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -140,7 +140,7 @@ Tried in 4.63, taken out in 4.64: a job beside the draws, on the compute queue (
 
 The launcher asks for these unless they are turned off on Engine > Permanent, since 4.32: `LARP_CARD_FIRST`, `LARP_CALM_ROAD`, `LARP_SNAPSHOT_SCATTER`, `LARP_HEAP_DIRECT`, `LARP_DRY_ECHO`, `LARP_LAZY_WAITS`, `LARP_HELP`, `LARP_CARRIERS`, `LARP_LEAVES`. Since 4.35 `LARP_JOBS` too: over the self-driving test 39.9 FPS and 26.0 at the 1% low with it, 38.8 and 25.4 without.
 
-Guided builds (new in 4.37, not proven): `LEARN FROM A DRIVE.bat` builds a core that counts which of its own code runs. After a drive with it `BUILD MOONSHINE.bat` builds the core from those counts (LLVM's profile-guided optimization, as Vodka's own releases are), and so does every later build, from `D:\Moonshine\learn`. Delete that folder for ordinary builds. The log's first line says `kind="learned"`.
+Guided builds (new in 4.37, not proven): `LEARN FROM A DRIVE.bat` builds a core that counts which of its own code runs. After a drive with it `BUILD MOONSHINE.bat` builds the core from those counts (LLVM's profile-guided optimization, as Vodka's own releases are), and so does every later build, from `D:\Moonshine\learn`. Delete that folder for ordinary builds. The log's first line says `kind="learned"`. Since 1.0.2 the public installer is built from the same counts (`MAKE INSTALLER.bat` stops if there are none that fit): whoever installs it need not drive.
 
 Controllers from Vodka 0.9.2, in 4.38 (F10 > Controller and DualSense, on every system): DualSense over USB and Bluetooth with its triggers, haptics, light bar, touchpad and speaker, buttons moved to other actions, and prompts that follow the device last used. By twinsticks, on Chris346logo's dualsense-ps5-parity, with key and mouse drawings by xafters. The F10 key, the window's place and the low-memory reserve stay as they were here.
 

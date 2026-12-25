@@ -48,10 +48,28 @@ if ($env:CARGO_HOME) { $plain += "--remap-path-prefix=$env:CARGO_HOME=cargo" }
 $env:RUSTFLAGS = $null
 $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', 'target-cpu=x86-64-v3') + $plain) -join $sep
 Set-Location $src
-Write-Host '[2] building the game core for any PC (about 7 minutes)'
-& cargo build --locked --release -p larp 2>&1 | ForEach-Object { "$_" }
+# Built from what Moonshine learned on a drive (build-moonshine.ps1), as this PC's own copy is: the counts go into the
+# program here, so nobody who installs it has to drive. The cpu and the folders' plain names do not change what the counts fit.
+$lessons = 'D:\Moonshine\learn'
+$kit = '1.100.1'   # the compiler the counts are of
+$parts = @(Get-Item 'Cargo.lock', 'Cargo.toml') + @(Get-ChildItem 'crates', 'apps' -Recurse -Filter Cargo.toml) | Sort-Object FullName
+$print = "$kit " + (($parts | ForEach-Object { (Get-FileHash $_.FullName).Hash.Substring(0, 8) }) -join '')
+$counts = "$lessons\moonshine.profdata"
+$fits = "$lessons\fits.txt"
+if (-not (Test-Path $counts) -or -not (Test-Path $fits)) { Fail "nothing learned was found in $lessons. Run LEARN FROM A DRIVE.bat, drive, then BUILD MOONSHINE.bat, and run this again." }
+if ((Get-Content $fits -Raw).Trim() -ne $print) { Fail 'what it learned is of a version made of other parts. Run LEARN FROM A DRIVE.bat for this one, drive, then BUILD MOONSHINE.bat, and run this again.' }
+& rustc "+$kit" --version 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail "the compiler for learned builds (Rust $kit) is missing. Run BUILD MOONSHINE.bat first." }
+# (Under a name of its own: cargo sees new counts by their path alone.)
+$named = "$lessons\counts-$((Get-FileHash $counts).Hash.Substring(0, 12)).profdata"
+if (-not (Test-Path $named)) { Copy-Item $counts $named -Force }
+$env:CARGO_ENCODED_RUSTFLAGS = (@('-C', 'target-cpu=x86-64-v3', '-C', "profile-use=$($named.Replace('\','/'))") + $plain) -join $sep
+$env:MOONSHINE_BUILD_KIND = 'learned'
+Write-Host '[2] building the game core for any PC, from what it learned (about 10 minutes)'
+& cargo "+$kit" rustc --locked --release -p larp --bin moonshine-core --target x86_64-pc-windows-msvc '--' -C lto=thin -C codegen-units=1 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { Fail "the core did not build (cargo exit code $LASTEXITCODE)" }
-$core = "$env:CARGO_TARGET_DIR\release\moonshine-core.exe"
+$env:MOONSHINE_BUILD_KIND = $null
+$core = "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\moonshine-core.exe"
 if (-not (Test-Path $core)) { Fail 'the core built but moonshine-core.exe is missing' }
 $env:CARGO_ENCODED_RUSTFLAGS = $plain -join $sep
 $env:CARGO_TARGET_DIR = "$PSScriptRoot\share-build\launcher"
