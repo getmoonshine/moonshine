@@ -24,6 +24,7 @@ mod joins;
 mod once;
 mod queueguard;
 mod counts;
+mod rainmark;
 mod trial;
 mod judge;
 mod lab;

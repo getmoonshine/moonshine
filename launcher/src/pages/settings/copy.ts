@@ -263,7 +263,7 @@ export const settingCopy: Record<string, SettingCopy> = {
   first_person_fov: { label: 'First-person field of view' },
   weatherFix: {
     label: 'Dynamic weather fix',
-    description: 'Turn on if the weather stops changing.',
+    description: 'This game version can get stuck on one kind of weather. This keeps it changing.',
     tag: 'Beta',
   },
   rain_fix: {

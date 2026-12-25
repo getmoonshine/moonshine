@@ -547,7 +547,9 @@ fn build_for_adapter(
     {
         child.env("LARP_BOOST_FPS", rate.to_string());
     }
-    if launch.weather_fix {
+    // (Not in a self-driving test: its laps are set against older ones, all under the same sky.)
+    let asked = |key: &str| crate::edition::engine_on(launch, key) && !crate::edition::engine_off(launch, key);
+    if (launch.weather_fix || asked("LARP_RAIN_NOW")) && !asked("LARP_DRIVE_BENCH") {
         child.env("LARP_WEATHER_FIX", "1");
     }
     if kind == Kind::Play {

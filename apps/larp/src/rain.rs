@@ -762,6 +762,9 @@ fn valid_image(base: usize, size: usize, w: &Weather) -> bool {
         (g.atmos_preset_mgr_ptr, 8),
         (g.force_type_idx, 4),
         (g.override_type_idx, 4),
+        (g.freeze_weather, 1),
+        (g.active_cycle_idx, 4),
+        (g.active_season_idx, 4),
     ];
     let f = w.update_dynamic;
     base >= 0x10000
@@ -832,12 +835,58 @@ impl Site {
     }
 }
 
+/// What the title names its kinds of weather, as far as we can tell from the names' hashes.
+fn kind_name(kind: u32) -> String {
+    const NAMES: [&str; 40] = [
+        "clear", "extrasunny", "sunny", "highpressure", "clouds", "cloudy", "partlycloudy", "scatteredclouds", "overcast",
+        "overcastdark", "misty", "mist", "fog", "foggy", "seafog", "haze", "hazy", "smog", "drizzle", "rain", "heavyrain",
+        "shower", "showers", "heavyshower", "thunder", "thunderstorm", "thunderlightning", "tropicalstorm", "hurricane", "storm",
+        "windy", "breezy", "humid", "hot", "neutral", "clearing", "sandstorm", "whiteout", "snow", "default",
+    ];
+    NAMES.iter().find(|n| larp_hle::native_actions::joaat(n) == kind).map_or_else(|| format!("{kind:#010x}"), |n| (*n).to_owned())
+}
+
+impl Site {
+    /// Writes the title's weather to the log whenever it goes on to another kind, or is held or let go.
+    fn say(&self) {
+        static LAST: Mutex<Option<[i32; 6]>> = Mutex::new(None);
+        let g = &self.globals;
+        // SAFETY: valid_image checked these globals; the season's are checked here.
+        let now = unsafe {
+            let season = [g.active_cycle_idx, g.active_season_idx].map(|rva| word(self.base + rva) as i32);
+            [
+                word(self.base + PREV_TYPE_IDX) as i32, word(self.base + NEXT_TYPE_IDX) as i32,
+                word(self.base + g.force_type_idx) as i32, i32::from(byte(self.base + g.freeze_weather)), season[0], season[1],
+            ]
+        };
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if *last == Some(now) {
+            return;
+        }
+        // SAFETY: as in `tick_at`: this thread owns the live table.
+        let types = unsafe {
+            Types::checked_with(pointer(self.base + WEATHER_TYPES_PTR), word(self.base + WEATHER_TYPE_COUNT), &mut MappedCache::new())
+        };
+        let Some(types) = types else { return };
+        *last = Some(now);
+        let name = |index: i32| {
+            usize::try_from(index).ok().and_then(|i| types.kind(i, &mut MappedCache::new())).map_or_else(|| "none".to_owned(), kind_name)
+        };
+        let [from, to, held, frozen, cycle, season] = now;
+        tracing::info!(
+            from = %name(from), to = %name(to), held = %name(held), frozen, cycle, season, types = %format_args!("{from} {to} {held}"),
+            "weather: now"
+        );
+    }
+}
+
 /// # Safety
 /// Call only synchronously on the title's weather thread immediately after the
 /// dynamic weather update, while the title owns and keeps the active records live.
 /// `STATE` serializes only Rust-side bookkeeping, not foreign game writers.
 pub(crate) unsafe fn tick() {
     let Some(site) = SITE.get() else { return };
+    site.say();
     let enabled = larp_hle::settings::rain_fix().unwrap_or(site.default_on);
     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: SITE was validated at install and the caller keeps the records live.

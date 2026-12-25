@@ -8979,6 +8979,9 @@ impl State {
         }
         // (`LARP_PARTS_TURNS=1`, a test: the dearest materials without a part of theirs.)
         let part = p.parts.as_ref().and_then(|t| t.now());
+        if p.rain {
+            crate::rainmark::rain_drawn();
+        }
         if list.holding() {
             // (Marked where it runs.)
         } else if compute || crate::cardzones::draws_by_pipeline() {

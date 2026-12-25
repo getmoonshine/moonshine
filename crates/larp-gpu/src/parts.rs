@@ -34,8 +34,7 @@ const PICKED: [&str; 12] = [
     "59b1ba494f18c894", // OctaSLODReZ: flat trees far off
 ];
 /// The ideas, in the order of [`Twins`]'s pipelines, and how each is written.
-const IDEAS: [Idea; MANY + 2] =
-    [Idea::FreeMath, Idea::ShapedLoops, Idea::MathAndLoops, Idea::JoinedReads, Idea::CarsPlain, Idea::CarsUnseen];
+pub(crate) const IDEAS: [Idea; MANY] = [Idea::FreeMath, Idea::ShapedLoops, Idea::MathAndLoops, Idea::JoinedReads];
 const WAYS: [(u32, &str); MANY] =
     [(tricks::FAST, "free math"), (tricks::LOOPS, "shaped loops"), (tricks::FAST | tricks::LOOPS, "both"), (tricks::JOINED, "joined reads")];
 const MANY: usize = 4;
@@ -45,34 +44,7 @@ const LEAST: u32 = 20;
 #[inline]
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_PARTS_TURNS").is_ok_and(|v| v.trim() == "1") || cars())
-}
-
-/// `LARP_CAR_TURNS=1`, a race of its own, over the first [`CARS`] of [`PICKED`]: where the time of a car goes. Its pixels
-/// painted plain leave out the paint; a depth test nothing passes leaves out all behind the triangles, so what stays is
-/// the shaping of the car. (Cars look wrong in one kind of turn and are gone in the other.)
-fn cars() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_CAR_TURNS").is_ok_and(|v| v.trim() == "1"))
-}
-
-const CARS: usize = 4;
-
-/// The ideas that take turns.
-pub(crate) fn ideas() -> &'static [Idea] {
-    if cars() { &IDEAS[MANY..] } else { &IDEAS[..MANY] }
-}
-
-fn car_twins(recipe: &Recipe, used: &[u8]) -> windows::core::Result<[Option<Made>; MANY]> {
-    use windows::Win32::Graphics::Direct3D12::{D3D12_COMPARISON_FUNC_NEVER, D3D12_DEPTH_WRITE_MASK_ZERO};
-    let plain = Made::new(crate::plainpaint::make(recipe, crate::plainpaint::PLAIN)?);
-    let mut unseen = recipe.clone();
-    unseen.depth.DepthEnable = true.into();
-    unseen.depth.DepthFunc = D3D12_COMPARISON_FUNC_NEVER;
-    unseen.depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-    unseen.depth.StencilEnable = false.into();
-    let unseen = Made::new(crate::plainpaint::make(&unseen, used)?);
-    Ok([Some(plain), Some(unseen), None, None])
+    *ON.get_or_init(|| std::env::var("LARP_PARTS_TURNS").is_ok_and(|v| v.trim() == "1"))
 }
 
 pub(crate) struct Twins {
@@ -84,7 +56,7 @@ pub(crate) fn pick(hash: &str) -> Option<usize> {
     if !on() {
         return None;
     }
-    PICKED.iter().position(|p| *p == hash).filter(|p| !cars() || *p < CARS)
+    PICKED.iter().position(|p| *p == hash)
 }
 
 static ASKED: AtomicU64 = AtomicU64::new(0);
@@ -135,14 +107,6 @@ pub(crate) fn twins(pick: usize, shader: Arc<Shader>, used: Vec<u8>, recipe: Rec
                 if Arc::strong_count(&twins) == 1 {
                     continue;
                 }
-                if cars() {
-                    let made = car_twins(&recipe, &used)
-                        .inspect_err(|error| tracing::warn!(program = %shader.hash, %error, "parts: a car's pipeline was refused"))
-                        .ok();
-                    if made.is_some() { &MADE } else { &REFUSED }.fetch_add(1, Relaxed);
-                    let _ = twins.made.set(made);
-                    continue;
-                }
                 let codes = codes.entry((twins.pick, used)).or_insert_with_key(|(_, used)| {
                     without(&shader, used).inspect_err(|error| tracing::warn!(program = %shader.hash, %error, "parts: left alone")).ok()
                 });
@@ -189,7 +153,7 @@ impl Twins {
         let turn = TURN.load(Relaxed);
         let made = self.made.get()?.as_ref()?;
         let idea = turn & 255;
-        (turn != 0).then(|| Now { turn, pick: self.pick, instead: made.iter().zip(ideas()).find(|(_, i)| **i as u64 == idea).and_then(|(m, _)| m.as_ref()) })
+        (turn != 0).then(|| Now { turn, pick: self.pick, instead: made.iter().zip(IDEAS).find(|(_, i)| *i as u64 == idea).and_then(|(m, _)| m.as_ref()) })
     }
 }
 

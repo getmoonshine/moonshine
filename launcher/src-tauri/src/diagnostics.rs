@@ -18,12 +18,12 @@ use std::{
 };
 use tauri::{State, async_runtime};
 
-// The repository disables blank issues. Use the bug form's actual field IDs.
+// Moonshine's own page, which has no form: a title and a text to fill in.
 pub(crate) const ISSUE_URL: &str = concat!(
-    "https://github.com/skuza-oss/vodka/issues/new?template=bug_report.yml",
-    "&title=The%20game%20closed%20unexpectedly",
-    "&what=The%20game%20closed%20unexpectedly.%20See%20diagnostics%20below.",
-    "&logs=Review%20and%20paste%20the%20copied%20diagnostics%20here."
+    "https://github.com/getmoonshine/moonshine/issues/new",
+    "?title=The%20game%20closed%20unexpectedly",
+    "&body=What%20happened%3A%0A%0AGraphics%20card%2C%20processor%2C%20RAM%3A%0A%0A",
+    "Review%20and%20paste%20the%20copied%20diagnostics%20here%3A%0A"
 );
 
 const MAX_LINES: usize = 100;

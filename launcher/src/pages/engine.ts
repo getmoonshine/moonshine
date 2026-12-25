@@ -14,8 +14,8 @@ export const engineRules: { title: string; about: string; rules: Rule[] }[] = [
   { title: 'Experiments', about: 'For testing, and a few things that are not for everyone.', rules: [
     { key: 'LARP_DRIVE_BENCH', label: 'Self-driving test', startsOff: true,
       about: 'The game loads by itself, sets the clock to noon and flies the same 4.7 km loop twice, so every test covers the same road. About 10 minutes, hands off. Your player is moved around the city, so back up your saves first and turn this off to play.' },
-    { key: 'LARP_CAR_TURNS', label: 'Car test', startsOff: true,
-      about: 'For a self-driving run. Every few seconds cars turn a flat colour or vanish. That shows whether their paint or their shape costs the time.' },
+    { key: 'LARP_RAIN_NOW', label: 'Rain test', startsOff: true,
+      about: 'A storm rolls in about a minute after you are free to walk around, stays for about five minutes, then the weather goes on by itself. Shows that rain works. Not during a self-driving test.' },
     { key: 'LARP_GUARDS', label: 'Crash guards', startsOff: true,
       about: 'Seven fixes for rare crashes in the game itself. Off because runs with them froze for a moment more often. Try them if the game keeps crashing.' },
     { key: 'LARP_LOOK', label: 'Look for wasted VRAM', startsOff: true,

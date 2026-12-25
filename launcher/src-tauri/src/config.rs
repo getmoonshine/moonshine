@@ -192,7 +192,7 @@ impl Default for LaunchOptions {
             allow_tearing: true,
             vsync: false,
             async_compute: true,
-            weather_fix: false,
+            weather_fix: true,
             rain_fix: true,
             gpu_crash_diagnostics: false,
             ds_input: PlayStationInput::Auto,
@@ -255,7 +255,7 @@ pub(crate) const ENGINE_ADOPTED: &[&str] = &[
     "LARP_GAME_HALVES", "LARP_IDLE_TARGETS", "LARP_CARD_PACE",
 ];
 /// Off until the player turns them on. (`LARP_BOOST` is Home's switch.)
-pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_CAR_TURNS", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
+pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
 pub(crate) const PREPARE_MODES: &[&str] = &["full", "balanced", "fast"];
 pub(crate) const MIN_MEMORY_BUDGET_MB: u64 = 512;
 pub(crate) const MAX_BUDGET_MB: u64 = u64::MAX >> 20;
@@ -289,6 +289,9 @@ pub struct Config {
     // Missing on disk means a pre-0.9.0 save, even though new configs start migrated.
     #[serde(default, rename = "rainFixDefaultV090")]
     pub rain_fix_default_v090: bool,
+    /// Moonshine 4.72 turned the weather fix on, once: this game version's weather gets stuck without it.
+    #[serde(default, rename = "weatherFixDefaultM472")]
+    pub weather_fix_default_m472: bool,
     // The active profile lives in launch + settings.ini. Only inactive copies go in profiles.
     #[serde(rename = "activeProfile", alias = "active_profile")]
     pub active_profile: String,
@@ -308,6 +311,7 @@ impl Default for Config {
             paths: Paths::default(),
             launch: LaunchOptions::default(),
             rain_fix_default_v090: true,
+            weather_fix_default_m472: true,
             active_profile: "Default".into(),
             profiles: BTreeMap::new(),
             theme: Theme::default(),
@@ -348,6 +352,16 @@ impl Config {
         // Older launchers serialized false even when the user never touched Rain Fix.
         self.launch.rain_fix = true;
         self.rain_fix_default_v090 = true;
+        true
+    }
+
+    pub(crate) fn migrate_weather_fix(&mut self) -> bool {
+        if std::mem::replace(&mut self.weather_fix_default_m472, true) {
+            return false;
+        }
+        for launch in std::iter::once(&mut self.launch).chain(self.profiles.values_mut().map(|p| &mut p.launch)) {
+            launch.weather_fix = true;
+        }
         true
     }
 
@@ -539,6 +553,7 @@ impl Config {
                 }
                 dirty |= config.normalize_memory_budgets();
                 dirty |= config.migrate_rain_fix();
+                dirty |= config.migrate_weather_fix();
                 dirty |= Self::repair_launch_options(&mut config.launch, "active");
                 for (name, profile) in &mut config.profiles {
                     dirty |= Self::repair_launch_options(&mut profile.launch, name);
@@ -944,6 +959,18 @@ mod tests {
             config.save(base).unwrap();
             assert!(!Config::load(base).unwrap().launch.rain_fix);
         }
+    }
+
+    #[test]
+    fn the_weather_fix_is_turned_on_once_everywhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = r#"{"launch":{"weatherFix":false},"profiles":{"Mine":{"launch":{"weatherFix":false}}}}"#;
+        fs::write(dir.path().join("launcher-config.json"), json).unwrap();
+        let mut config = Config::load(dir.path()).unwrap();
+        assert!(config.launch.weather_fix && config.profiles["Mine"].launch.weather_fix);
+        config.launch.weather_fix = false;
+        config.save(dir.path()).unwrap();
+        assert!(!Config::load(dir.path()).unwrap().launch.weather_fix);
     }
 
     #[test]

@@ -315,6 +315,8 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
     // A saved conflict can be switched off, but its reach cannot be adjusted.
     const enabled = settingValue('frame_warp') === 'on'
     if (key === 'frame_warp' && enabled) return { disabled: false }
+    // NVIDIA does not give its file out on its own, and the copy VODKA linked to may go at any time.
+    if (state.boot?.publicVersion) return { disabled: true, offHint: t('Not in this version of Moonshine.') }
     if (!isNvidiaGpu()) return { disabled: true, offHint: t(friendlyDescriptions.frame_warp) }
     if (up === 'off') return { disabled: true, offHint: t('Choose DLSS, FSR or XeSS to adjust this.') }
     const dlssGen = gen === 'dlss' || gen === 'default' // Auto selects DLSS on NVIDIA.

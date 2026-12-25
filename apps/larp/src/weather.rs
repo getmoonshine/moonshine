@@ -922,6 +922,27 @@ unsafe fn sync_season_on_game_thread(t: &At, target_rank: i32) {
     }
 }
 
+/// The base type "thunderstorm" (`crate::rain`).
+const STORM: u32 = 10;
+/// How long the rain test holds it. The watchdog then lets it go.
+const STORM_SEC: f32 = 300.0;
+static TESTED: AtomicBool = AtomicBool::new(false);
+
+/// `LARP_RAIN_NOW=1`, a test: true once, when the player has been free of missions for a minute.
+fn rain_now(free: bool, now: Instant) -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+    if TESTED.load(Ordering::Relaxed) || !*ON.get_or_init(|| parse_enabled(std::env::var("LARP_RAIN_NOW").ok().as_deref())) {
+        return false;
+    }
+    let mut since = SINCE.lock().unwrap_or_else(|e| e.into_inner());
+    if !free {
+        *since = None;
+        return false;
+    }
+    now.saturating_duration_since(*since.get_or_insert(now)) >= Duration::from_secs(60) && !TESTED.swap(true, Ordering::Relaxed)
+}
+
 /// Fix 3b (stale hold timer), Fix 6 (monotonic season sync), and Fix 7
 /// (free-roam orphaned-lock watchdog).
 extern "system" fn hook_update_dynamic() {
@@ -1055,7 +1076,9 @@ extern "system" fn hook_update_dynamic() {
                 let recent_save = wd
                     .last_save_at
                     .is_some_and(|t0| now.saturating_duration_since(t0) < RECENT_WINDOW);
-                let (target_sec, why) = if recent_mission {
+                let (target_sec, why) = if force_type == STORM as i32 && TESTED.load(Ordering::Relaxed) {
+                    (STORM_SEC, "rain test over")
+                } else if recent_mission {
                     (POST_MISSION_GRACE_SEC, "post-mission grace elapsed")
                 } else if recent_save {
                     (POST_SAVE_GRACE_SEC, "post-save grace elapsed")
@@ -1077,6 +1100,15 @@ extern "system" fn hook_update_dynamic() {
                 wd.tracked_lock_type = -2;
                 wd.tracked_frozen = 0;
             }
+        }
+
+        let free = on_mission == 0 && active_presets == 0 && force_type < 0 && frozen == 0 && over_type == -1 && !script_trans_active;
+        if clock_paused == 0 && rain_now(free, now) {
+            t.lock_mutex();
+            t.start_overtime_weather(STORM, 30.0, 1);
+            t.unlock_mutex();
+            tracing::info!("weather: rain test (LARP_RAIN_NOW): a storm rolls in");
+            return;
         }
 
         if let Some(target_rank) = sync_target {

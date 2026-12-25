@@ -226,8 +226,8 @@ export const launchFields: LaunchFieldMeta[] = [
   },
   {
     key: 'weatherFix',
-    label: 'Dynamic Weather Fix (Experimental)',
-    description: 'Try this if the weather stops changing.',
+    label: 'Dynamic Weather Fix',
+    description: 'This game version can get stuck on one kind of weather. This keeps it changing.',
     control: 'toggle',
   },
   {

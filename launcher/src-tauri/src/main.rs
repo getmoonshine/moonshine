@@ -786,7 +786,7 @@ async fn moonshine_update(app: AppHandle, state: State<'_, Launcher>) -> Reply<s
 /// Community links the launcher may open. Only these fixed URLs are accepted.
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("sdk-license", "https://learn.microsoft.com/legal/windows-sdk/license"),
-    ("upstream", "https://github.com/skuza-oss/vodka"),
+    ("upstream", "https://github.com/getmoonshine/moonshine"),
     ("report-issue", diagnostics::ISSUE_URL),
     ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),

@@ -40,7 +40,7 @@ function updateMenu(): string {
       <p><strong>Moonshine ${MOONSHINE}</strong><br>${esc(`Core ${state.boot.appVersion}`)}</p>
       ${state.boot.platform?.updateMode === 'manual' ? `
       <p>${tx('Built on skuza-oss/vodka and larp. Free software under the GPL-3.0 licence.')}</p>
-      <button type="button" data-action="open-link" data-link="upstream">${icons.info}${tx('See the original project')}</button>` : `
+      <button type="button" data-action="open-link" data-link="upstream">${icons.info}${tx('Open the Moonshine page')}</button>` : `
       <button type="button" data-action="review-update" id="menu-update" hidden></button>
       <button type="button" data-action="check-update" id="menu-check">${icons.refresh}${tx('Check for updates')}</button>
       <button type="button" data-action="previous-versions" id="menu-versions">${icons.revert}${tx('Other versions')}</button>

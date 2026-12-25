@@ -32,6 +32,10 @@ pub(crate) fn authorize_update() -> Reply<()> {
     }
 }
 pub(crate) fn runtime_allowed(id: &str) -> bool {
+    // NVIDIA gives Frame Warp's file out nowhere, and VODKA's copy may go: one failed download would stop "install all".
+    if crate::edition::PUBLIC && id == "dlss-latewarp" {
+        return false;
+    }
     cfg!(windows) || id != "agility"
 }
 
@@ -68,7 +72,8 @@ pub(crate) fn capabilities(base: &Path, c: &Config) -> Capabilities {
         agility: true,
         shortcut: true,
         required_checks: vec!["cpu", "gamefiles", "shaders"],
-        actions: vec!["play", "shaders", "profile", "benchmark"],
+        // The benchmark's download is gone from where VODKA kept it, so new players could not get it.
+        actions: if crate::edition::PUBLIC { vec!["play", "shaders", "profile"] } else { vec!["play", "shaders", "profile", "benchmark"] },
         runtime_dir: root.clone(),
         core: c.paths.larp_exe.clone(),
         shader_dir: root.and_then(|r| crate::pcsetup::resolve_shader_replace_dir(c, &r)),

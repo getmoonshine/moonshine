@@ -1145,6 +1145,8 @@ pub(crate) struct BuiltPipeline {
     pub(crate) plain: Option<Arc<crate::plainpaint::Twin>>,
     /// Of the dearest materials' with `LARP_PARTS_TURNS=1`: those without some of its reads.
     pub(crate) parts: Option<Arc<crate::parts::Twins>>,
+    /// It paints falling rain ([`crate::rainmark`]).
+    pub(crate) rain: bool,
 }
 
 /// Runtime metadata belongs to the finished pipeline. The same translation
@@ -2238,6 +2240,7 @@ impl HostPipeline {
                 group_base,
                 plain: None,
                 parts: None,
+                rain: false,
             });
         }
         let Some(g) = g else {
@@ -2302,6 +2305,9 @@ impl HostPipeline {
                 let pick = crate::parts::pick(&ps.hash)?;
                 Some(crate::parts::twins(pick, ps.clone(), code_bytes(&code(1)).to_vec(), recipe()))
             });
+            // PS_Weather_Particle, its _Prepass and _Transmission, VS_Weather_Particle_Transmission and _Lighting.
+            const RAIN: [&str; 5] = ["175b7bea0cfc9a9c", "64974027a11daa59", "89e9ab1395b5d1c9", "97cdf70ac9cf5525", "c1840293b985a2a6"];
+            let rain = shaders.iter().any(|s| RAIN.contains(&s.hash.as_str()));
             crate::host::name(&pso, || format!("{shaders:?}"));
             let pso_unk = pso.cast::<windows::core::IUnknown>().ok();
             let root_unk = root.cast::<windows::core::IUnknown>().ok();
@@ -2326,6 +2332,7 @@ impl HostPipeline {
                 card_name: std::sync::OnceLock::new(),
                 group_base: None,
                 plain,
+                rain,
                 parts,
             });
         }
@@ -2482,6 +2489,7 @@ impl HostPipeline {
             group_base: None,
             plain: None,
             parts: None,
+            rain: false,
             state: {
                 let (d, r, b) = (&g.depth, &g.rasterizer, &g.blend.RenderTarget[0]);
                 let face = |f: &D3D12_DEPTH_STENCILOP_DESC| {

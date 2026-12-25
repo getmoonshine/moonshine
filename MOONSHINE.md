@@ -1,4 +1,4 @@
-# Moonshine 4.69
+# Moonshine 4.75
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -109,7 +109,7 @@ vehicle pool guard (the hook `range allocator slot lock and free-node guard` clo
 and is written in place where that is safe, not by some 1,800 copies a frame that every submission waits behind (LarpCity #5707, vodka-rdna #79;
 `crates/larp-gpu/src/heapfeed/direct.rs`). Needs Resizable BAR and Windows 11 24H2. `LARP_HEAP_SCATTER_TURNS=1` / `LARP_HEAP_SCATTER=1`: the copies as compute jobs.
 `LARP_PROVEN` (on, NVIDIA alone): 18 compute programs written the way that won their race on an RTX 5060, by a tenth to two fifths, with the same results
-(`crates/larp-shader/src/emit/tricks.rs`); since 4.28 five surfaces too. `LARP_PARTS_TURNS=1` races the twelve dearest surfaces likewise. `LARP_CAR_TURNS=1` (4.66, a test) races cars alone: painted plain, and shaped but not painted, so `parts:` lines tell paint from shape. `LARP_DRY_ECHO=1` (off): the console's reverb gives
+(`crates/larp-shader/src/emit/tricks.rs`); since 4.28 five surfaces too. `LARP_PARTS_TURNS=1` races the twelve dearest surfaces likewise. Raced on the 5060 and taken out: leaving out triangles too small to show (4.71: nothing gained, looked bad), handing each triangle over once in place of twice (4.73, 30 turns: 0.4 ms slower), leaving out draws that lately showed nothing (4.74, 28 turns, a million draws: 0.1 ms, error 0.2). What is hidden costs the card nothing to speak of. `LARP_DRY_ECHO=1` (off): the console's reverb gives
 the sound itself with its echo, as PengVIn 0.3.1 has it.
 `LARP_FAR_SPARKLE=1` (off by default, new in 4.21, not proven): the flakes in the cars' paint end at a quarter of themselves on far cars; the game fades them by
 its own rule and works them out until a hundredth is left. `LARP_JOIN_READS=1` (the same): memory reads that lie beside each other become one, those too that are
@@ -232,6 +232,8 @@ all off since 4.66, as the game froze for a moment more often with them: `LARP_G
 `LARP_BIG_SHARP` (3.7, on unless `0`; game build 1.0.2.1): with `lod_scale` under 1, models with a bounding radius of 1.5 m and up
 (`LARP_BIG_SIZE`) keep the detail they have at 1, and so do the distances at which objects give way to their far stand-ins, except those of
 objects that have none. The vehicle bias below is then not used. `big things:` lines count the models.
+
+Weather (4.72): `LARP_WEATHER_FIX=1` (sov87's fix for the weather this game version gets stuck on) is now on in the launcher by default, and turned on once in every profile made before; not in a self-driving test. `LARP_RAIN_NOW=1` (a test, off): a storm comes after a minute without a mission and stays five. The log says `weather: now` at each change, with what holds it, and `weather: falling rain is painted` when drops are drawn. 
 
 `LARP_CLEAR_CARS` (3.5, on unless `0`): with `lod_scale` under 1 and no `vehicle_lod_bias` of your own, the bias is set to
 `1 / lod_scale - 1`, so vehicles keep the distances they have at 1. The game gives a vehicle model its distances as it
