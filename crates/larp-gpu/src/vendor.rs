@@ -523,6 +523,11 @@ pub(crate) fn nvidia() -> bool {
     policy().vendor == Vendor::Nvidia
 }
 
+/// Whether the published translator facts are an NVIDIA card's: holds for the offline builds too (`shader_replace`, `QUICK`).
+pub(crate) fn translates_for_nvidia() -> bool {
+    emit::host_nvidia()
+}
+
 /// Graphics shaders on NVIDIA use a runtime-zero CBV row offset (#2811).
 /// Queries the published translator fact so offline/stand-in and live hosts agree.
 pub(crate) fn dynamic_graphics_user_rows() -> bool {

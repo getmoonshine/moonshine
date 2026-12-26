@@ -1246,6 +1246,7 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
             starved: base + p.starved,
             peak: base + p.peak,
             categories: base + p.categories,
+            category_used: base + p.category_used,
         },
         larp_hle::modules::dstorage::destination_in_flight,
         budget,
@@ -3046,6 +3047,9 @@ pub fn settings(blake3_hex: &str, base: usize) {
         }
     }
     larp_hle::settings::hooked(m, live);
+    if live && let Some(at) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.lod_scale) {
+        larp_hle::settings::object_distance_at(base + at);
+    }
 }
 
 /// Leaves out the darker vignette when aiming or moving fast in the image at `base` when the

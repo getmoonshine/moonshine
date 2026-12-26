@@ -153,7 +153,7 @@ fn stage_replacements(out: &Path, built: &[PathBuf]) {
         if !amer.is_empty() {
             stage(&dir.join("amer"), &amer);
         }
-        for folder in ["aim", "leafy"] {
+        for folder in ["aim", "leafy", "steady"] {
             let other: Vec<PathBuf> = std::fs::read_dir(out.join(folder)).into_iter().flatten().flatten().map(|e| e.path())
                 .filter(|p| p.extension().is_some_and(|e| e == "dxil")).collect();
             if !other.is_empty() {
@@ -281,9 +281,10 @@ fn replacements() {
                 jobs.push((path.as_path(), od, profile, "-Od"));
             }
         }
-        // Further builds: with the aim test in it (`LARP_TREE_FIND=1`), and with leaves in the shadows of trees.
+        // Further builds: with the aim test in it (`LARP_TREE_FIND=1`), with leaves in the shadows of trees, and with steadier shadows of lamps.
         let source = std::fs::read_to_string(path).unwrap_or_default();
-        for (folder, include, options) in [("aim", "#include \"aim.hlsli\"", "-O3 -DAIM=1 -DLEAFY=1"), ("leafy", "#include \"leafy.hlsli\"", "-O3 -DLEAFY=1")] {
+        for (folder, include, options) in [("aim", "#include \"aim.hlsli\"", "-O3 -DAIM=1 -DLEAFY=1"), ("leafy", "#include \"leafy.hlsli\"", "-O3 -DLEAFY=1"),
+            ("steady", "#include \"steady.hlsli\"", "-O3 -DSTEADY=1")] {
             if !source.contains(include) {
                 continue;
             }

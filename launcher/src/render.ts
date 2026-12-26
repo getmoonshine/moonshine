@@ -344,6 +344,8 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
     }
     if (isNrChild && !enabled) return { disabled: true, offHint: t('Turn on {0} first.', t('Neural Rendering')) }
   }
+  // One that is on can always go off, whatever it needs to work: greyed out, it stood on for good once Ray Reconstruction was off.
+  if ((key === 'raw_reflections' || key === 'crisp_reflections') && settingValue(key) === 'on') return { disabled: false }
   if (!isNvidiaGpu() && ['dlssPreset', 'dlssInt8', 'ray_reconstruction', 'raw_reflections', 'crisp_reflections', 'reflex', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
     return { disabled: true, offHint: t('DLSS needs an RTX card. FSR works on most GPUs.') }
   }

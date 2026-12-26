@@ -278,7 +278,12 @@ pub(crate) fn shed_dxil() {
 }
 /// The shared container for `bytes`.
 fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
-    shared_shader(stage, blake3::hash(bytes), Cow::Borrowed(bytes))
+    let full = blake3::hash(bytes);
+    match crate::evennoise::of(&full, bytes) {
+        Cow::Borrowed(bytes) => shared_shader(stage, full, Cow::Borrowed(bytes)),
+        // (Moonshine: a program with other numbers is a program of its own.)
+        Cow::Owned(bytes) => shared_shader(stage, blake3::hash(&bytes), Cow::Owned(bytes)),
+    }
 }
 
 /// Replay has already hashed the full container when indexing the file.

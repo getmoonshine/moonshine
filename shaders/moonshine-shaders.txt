@@ -23,3 +23,10 @@ d4f7cbbbf181e452.pixel
 940c2635dc1312f4.compute
 e4a9f58e3acfcf7b.compute
 f0c91b4d2578f5bf.compute
+11bbed94ee7a3243.compute
+2da4beb386509b77.compute
+488b12f581b37bfc.compute
+577248728544d74b.compute
+731a39171b568298.compute
+776d835da5ffa646.compute
+fd46520032208bed.compute

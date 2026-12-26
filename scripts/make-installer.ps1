@@ -111,6 +111,11 @@ $leafy = "$src\target\shader-replace\leafy"
 if (@(Get-ChildItem "$leafy\*.dxil" -ErrorAction SilentlyContinue).Count -lt 10) { Fail 'the shaders for leafy tree shadows were not built' }
 New-Item -ItemType Directory -Force "$stage\shader-replace\leafy" | Out-Null
 Copy-Item "$leafy\*.dxil" "$stage\shader-replace\leafy"
+# Those whose shadows of lamps hold still.
+$still = "$src\target\shader-replace\steady"
+if (@(Get-ChildItem "$still\*.dxil" -ErrorAction SilentlyContinue).Count -lt 5) { Fail 'the shaders for steady lamp shadows were not built' }
+New-Item -ItemType Directory -Force "$stage\shader-replace\steady" | Out-Null
+Copy-Item "$still\*.dxil" "$stage\shader-replace\steady"
 if (@(Get-ChildItem "$stage\shader-replace" -File).Count -lt 100) { Fail "too few shaders in $pack" }
 # Nothing that goes out may name this PC or its user.
 $latin = [Text.Encoding]::GetEncoding(28591)

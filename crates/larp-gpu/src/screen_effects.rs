@@ -35,9 +35,10 @@ pub(crate) const KIND: u32 = 0x4d53_0001;
 pub enum Effect {
     DarkEdges = 1,
     Overlay = 2,
+    /// The corners' vignette: the pass has it twice, before its tone curve and after. (Asked with the title's other
+    /// programs too, [`crate::shader_cache::ask_vignette`]: those lose the second alone, from the next start on.)
+    Vignette = 4,
 }
-/// The bit of the corners' vignette, asked with the title's other programs ([`crate::shader_cache::ask_vignette`]).
-const VIGNETTE: u32 = 4;
 
 static LEFT_OUT: AtomicU32 = AtomicU32::new(0);
 
@@ -52,11 +53,7 @@ pub fn ask(effect: Effect, kept: bool) {
 
 /// What the pass finds in its word.
 pub(crate) fn word() -> u32 {
-    bits(LEFT_OUT.load(Relaxed), crate::shader_cache::postfx_asked())
-}
-
-fn bits(live: u32, asked: Strips) -> u32 {
-    live | if asked.vignette { VIGNETTE } else { 0 }
+    LEFT_OUT.load(Relaxed)
 }
 
 /// Whether program `hash` of `stage` takes the word, in our version of it.
@@ -76,20 +73,21 @@ mod tests {
 
     #[test]
     fn each_effect_has_its_bit_in_the_word() {
-        let none = Strips::default();
-        assert_eq!(bits(0, none), 0, "the console's picture");
-        assert_eq!(bits(Effect::DarkEdges as u32 | Effect::Overlay as u32, none), 0b011);
-        assert_eq!(bits(0, Strips { vignette: true, ..none }), 0b100);
+        assert_eq!([Effect::DarkEdges, Effect::Overlay, Effect::Vignette].map(|e| e as u32), [1, 2, 4]);
         let source = std::fs::read_to_string(format!("{}/../../shaders/replace/{PASS}.pixel.hlsl", env!("CARGO_MANIFEST_DIR"))).unwrap();
         for bit in ["noEdges = (ud[2].z & 1u)", "noOverlay = (ud[2].z & 2u)", "noVignette = (ud[2].z & 4u)"] {
             assert_eq!(source.matches(bit).count(), 1, "{bit}");
         }
         assert_eq!(DWORD, 2 * 4 + 2, "ud[2].z");
+        // Both of its darkenings of the corners.
+        for guard in ["if (!noVignette && asuint(r260.w) != 0u)", "if (!noVignette && asuint(r220.w) != 0u)"] {
+            assert_eq!(source.matches(guard).count(), 1, "{guard}");
+        }
     }
 
     #[test]
     fn asking_twice_changes_nothing_and_keeping_puts_it_back() {
-        for effect in [Effect::DarkEdges, Effect::Overlay] {
+        for effect in [Effect::DarkEdges, Effect::Overlay, Effect::Vignette] {
             ask(effect, false);
             ask(effect, false);
             assert_ne!(LEFT_OUT.load(Relaxed) & effect as u32, 0);

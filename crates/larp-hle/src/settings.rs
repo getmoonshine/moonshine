@@ -553,7 +553,10 @@ fn ours(def: &Setting, value: Option<f64>) {
             let kept = value.is_none_or(|v| v >= 0.5);
             match effect {
                 ScreenEffect::DepthOfField => larp_gpu::shader_cache::ask_depth_of_field(kept),
-                ScreenEffect::Vignette => larp_gpu::shader_cache::ask_vignette(kept),
+                ScreenEffect::Vignette => {
+                    larp_gpu::shader_cache::ask_vignette(kept);
+                    larp_gpu::screen_effects::ask(larp_gpu::screen_effects::Effect::Vignette, kept);
+                }
                 ScreenEffect::DarkEdges => larp_gpu::screen_effects::ask(larp_gpu::screen_effects::Effect::DarkEdges, kept),
                 ScreenEffect::Overlay => larp_gpu::screen_effects::ask(larp_gpu::screen_effects::Effect::Overlay, kept),
                 ScreenEffect::LensFlare => ask_lens_flare(kept),
@@ -1204,6 +1207,40 @@ pub fn big_detail() -> f32 {
     f32::from_bits(BIG_DETAIL.load(Ordering::Relaxed))
 }
 
+/// Where the title keeps the scale it divides its distances by (`larp_game::hooks::Hooks::lod_scale`); 0: not known.
+static OBJECT_DISTANCE_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The title's world scale of detail is at `at`, a mapped `f32` of its image.
+pub fn object_distance_at(at: usize) {
+    OBJECT_DISTANCE_AT.store(at, Ordering::Release);
+}
+
+/// What to write over `now` in the title's scale, where its settings ask for `want`. 0 is a world not begun.
+fn distance_to_put(want: f32, now: f32) -> Option<f32> {
+    (now > 0.0 && want.is_finite() && want > 0.0 && now != want).then_some(want)
+}
+
+/// Puts the object distance of the settings back where the title has lost it: it copies the setting into its scale as it
+/// applies its settings (title+0x2243612), and puts 1 there as its levels of detail begin (title+0x1df504d), so whatever
+/// was set before a world began was gone, and Draw distance moved the grass alone. Found by larp-more-better v0.8.1 and
+/// Tequila 0.6 (GPL-3.0-or-later). Once a frame, before the title divides by it. `LARP_HOLD_DISTANCE=0`: not.
+fn hold_object_distance() {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("LARP_HOLD_DISTANCE").map_or(true, |v| v.trim() != "0"));
+    let at = OBJECT_DISTANCE_AT.load(Ordering::Acquire);
+    if at == 0 || !*ON {
+        return;
+    }
+    // SAFETY: the title's own aligned `f32`, which it reads and writes whole.
+    let at = unsafe { AtomicU32::from_ptr(at as *mut u32) };
+    let now = f32::from_bits(at.load(Ordering::Relaxed));
+    let Some(put) = distance_to_put(object_distance(), now) else { return };
+    at.store(put.to_bits(), Ordering::Relaxed);
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if SAID.fetch_add(1, Ordering::Relaxed) < 8 {
+        tracing::info!(put, was = now, "object distance: put back where the game had its own (LARP_HOLD_DISTANCE=0: not)");
+    }
+}
+
 /// Object distance as the title last applied it; 1 before it has.
 pub fn object_distance() -> f32 {
     f32::from_bits(OBJECT_DISTANCE.load(Ordering::Relaxed))
@@ -1600,6 +1637,7 @@ pub unsafe fn updating(manager: usize) {
 /// `manager` must be the title's settings manager, at the entry of its
 /// update's condition.
 pub unsafe fn asking(manager: usize) {
+    hold_object_distance();
     #[cfg(feature = "diagnostics")]
     count::asked();
     if HDR_STEP.load(Ordering::Acquire) != STEP_DONE {
@@ -1975,6 +2013,16 @@ mod tests {
             assert_eq!(clear_cars_bias(0.0, distance), 0.0);
         }
         assert_eq!(clear_cars_bias(-1.0, 0.5), -1.0);
+    }
+
+    #[test]
+    fn the_object_distance_goes_back_over_the_games_own_and_only_then() {
+        assert_eq!(distance_to_put(0.7, 1.0), Some(0.7), "the world began and put 1 there");
+        assert_eq!(distance_to_put(0.7, 0.7), None);
+        assert_eq!(distance_to_put(1.0, 1.0), None, "nothing asked");
+        assert_eq!(distance_to_put(0.7, 0.0), None, "no world yet");
+        assert_eq!(distance_to_put(f32::NAN, 1.0), None);
+        assert_eq!(distance_to_put(0.0, 1.0), None);
     }
 
     #[test]

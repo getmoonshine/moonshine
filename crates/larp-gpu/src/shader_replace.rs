@@ -181,6 +181,15 @@ macro_rules! promotion_contract {
             include_str!(concat!("../../../shaders/replace/", $stem, ".tuavs")),
         ])
     };
+    // One that reads no root buffer and writes no table texture has no `.srvs` and no `.tuavs`.
+    ($stem:literal, reads) => {
+        ($stem, [
+            include_str!(concat!("../../../shaders/replace/", $stem, ".cbvs")),
+            "",
+            include_str!(concat!("../../../shaders/replace/", $stem, ".tsrvs")),
+            "",
+        ])
+    };
 }
 
 const PROMOTIONS: &[(&str, [&str; 4])] = &[
@@ -188,6 +197,14 @@ const PROMOTIONS: &[(&str, [&str; 4])] = &[
     promotion_contract!("34fb51b8a0312e82.compute"),
     promotion_contract!("940c2635dc1312f4.compute"),
     promotion_contract!("f0c91b4d2578f5bf.compute"),
+    // Tequila's (`QUICK`).
+    promotion_contract!("11bbed94ee7a3243.compute", reads),
+    promotion_contract!("2da4beb386509b77.compute"),
+    promotion_contract!("488b12f581b37bfc.compute"),
+    promotion_contract!("577248728544d74b.compute"),
+    promotion_contract!("731a39171b568298.compute"),
+    promotion_contract!("776d835da5ffa646.compute"),
+    promotion_contract!("fd46520032208bed.compute"),
 ];
 
 /// A usable file of the folder.
@@ -287,10 +304,11 @@ impl File {
         let Some((_, [cbvs, srvs, tsrvs, tuavs])) = PROMOTIONS.iter().find(|(name, _)| *name == stem) else {
             return Ok(());
         };
-        let (shift, roots) = srvs_of(srvs)?;
+        let (shift, roots) = if srvs.is_empty() { (None, Vec::new()) } else { srvs_of(srvs).map(|(s, r)| (Some(s), r))? };
         let (table_shift, tables) = tsrvs_of(tsrvs)?;
-        if self.cbvs != cbvs_of(cbvs)? || self.srvs != roots || self.srv_shift_dword != Some(shift)
-            || self.tsrvs != tables || self.tsrv_shift_dword != table_shift || self.tuavs != tuavs_of(tuavs)?
+        let writes = if tuavs.is_empty() { Vec::new() } else { tuavs_of(tuavs)? };
+        if self.cbvs != cbvs_of(cbvs)? || self.srvs != roots || self.srv_shift_dword != shift
+            || self.tsrvs != tables || self.tsrv_shift_dword != table_shift || self.tuavs != writes
         {
             return Err("promotion declarations differ from the bundled shader".to_owned());
         }
@@ -389,6 +407,38 @@ fn calm_road() -> bool {
     *ON.get_or_init(|| std::env::var("LARP_CALM_ROAD").is_ok_and(|v| v.trim() == "1"))
 }
 
+/// Programs of the game written anew by Tequila 0.7.0 (GPL-3.0-or-later, recompdev and contributors), to cost the card less.
+/// Of the 46 that fit this engine these gave, in a reckoning of both on the processor, the values of the game's own (one of
+/// them to the rounding) and took time in our runs. The others gave some values that differ. Theirs were tried on NVIDIA
+/// cards alone, so other cards keep the game's own.
+const QUICK: [ReplacementKey; 7] = [
+    (ReplacementHash(0x11bb_ed94_ee7a_3243), "compute"),
+    (ReplacementHash(0x2da4_beb3_8650_9b77), "compute"),
+    (ReplacementHash(0x488b_12f5_81b3_7bfc), "compute"),
+    (ReplacementHash(0x5772_4872_8544_d74b), "compute"),
+    (ReplacementHash(0x731a_3917_1b56_8298), "compute"),
+    (ReplacementHash(0x776d_835d_a5ff_a646), "compute"),
+    (ReplacementHash(0xfd46_5200_3220_8bed), "compute"),
+];
+
+/// Moonshine: `LARP_QUICK_SHADERS` (on; `=0` without) for [`QUICK`].
+fn quick() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static SAID: std::sync::Once = std::sync::Once::new();
+    let asked = *ASKED.get_or_init(|| crate::enabled_by_default("LARP_QUICK_SHADERS"));
+    // Not kept: it may be asked before the card is chosen.
+    let on = quick_fits(asked, crate::vendor::translates_for_nvidia(), larp_shader::emit::host_max_wave());
+    if on {
+        SAID.call_once(|| tracing::info!(programs = QUICK.len(), "quicker shaders: on (LARP_QUICK_SHADERS=0: the game's own)"));
+    }
+    on
+}
+
+/// (They keep to groups of 32 lanes.)
+fn quick_fits(asked: bool, nvidia: bool, lanes: u32) -> bool {
+    asked && nvidia && lanes == 32
+}
+
 // #939 (ly05010419, LarpCity #5603): only bypass the Blackwell workaround
 // for the known structured -O3 build (DXC 1.8.2502.11, cs_6_6, -Qstrip_reflect,
 // updated for #3916 wide lighting tiles). load() validates the container and
@@ -444,6 +494,7 @@ struct Replacements {
     ray_guard: OnceLock<Option<File>>,
     aiming: OnceLock<HashMap<ReplacementKey, File>>,
     leafy: OnceLock<HashMap<ReplacementKey, File>>,
+    steady: OnceLock<HashMap<ReplacementKey, File>>,
 }
 
 /// The usable files of the folder, or why the folder was not read.
@@ -531,6 +582,9 @@ impl Replacements {
         if base.uses_promoted_bindings() && !larp_shader::emit::promote_bindings_enabled() {
             return None;
         }
+        if QUICK.contains(&key) && !quick() {
+            return None;
+        }
         if key == FACE_RIG && !face_rig_supported(
             larp_shader::emit::host_is_amd(),
             crate::host::on_wine(),
@@ -561,6 +615,9 @@ impl Replacements {
         }
         if let Some(leafy) = self.leafy(key) {
             return Some(leafy);
+        }
+        if let Some(steady) = self.steady(key) {
+            return Some(steady);
         }
         if key == RAY_SORT && crate::host::ray_guard() {
             return Some(self.guarded_rays(base).unwrap_or(base));
@@ -632,6 +689,21 @@ impl Replacements {
                 }
                 let found = self.beside("leafy", false);
                 tracing::info!(programs = found.len(), "ray-traced sun shadows: trees have leaves (LARP_LEAFY_SHADOWS=0: without)");
+                found
+            })
+            .get(&key)
+    }
+
+    /// The build whose shadows of lamps hold still (`shaders/replace/steady.hlsli`; on, `LARP_STEADY_LAMPS=0` without), for the
+    /// five programs that trace them.
+    fn steady(&self, key: ReplacementKey) -> Option<&File> {
+        self.steady
+            .get_or_init(|| {
+                if !crate::enabled_by_default("LARP_STEADY_LAMPS") {
+                    return HashMap::new();
+                }
+                let found = self.beside("steady", false);
+                tracing::info!(programs = found.len(), "ray-traced shadows of lamps: evened out over eight frames (LARP_STEADY_LAMPS=0: over three, as the game does)");
                 found
             })
             .get(&key)
@@ -1083,7 +1155,7 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
         refused,
         "shader replacements: folder read"
     );
-    Ok(Replacements { files, shadow_od: OnceLock::new(), ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new() })
+    Ok(Replacements { files, shadow_od: OnceLock::new(), ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(), steady: OnceLock::new() })
 }
 
 /// The (hash, stage name, stage) a file of the folder is for, by its name:
@@ -2067,6 +2139,48 @@ mod tests {
 
     // Real release fixtures stay outside the source tree. Check every
     // reader independently so a working writer check cannot mask a gap.
+    /// Every program of `LARP_FIT_CONTAINERS` (`<hash>.compute.cdxil`) with a replacement in `LARP_SHADER_REPLACE`: does the
+    /// replacement take the interface our translator gives the program? With `LARP_FIT_OUT`, both and what they bind go there.
+    #[test]
+    #[ignore = "requires the title's containers and a folder of replacements"]
+    fn replacements_fit_the_titles_programs() {
+        let from = std::env::var("LARP_FIT_CONTAINERS").unwrap();
+        larp_shader::emit::set_host_nvidia(true);
+        larp_shader::emit::set_host_max_wave(32);
+        super::open().unwrap();
+        let mut names: Vec<_> = std::fs::read_dir(&from).unwrap().map(|e| e.unwrap().path()).collect();
+        names.sort();
+        for path in names {
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            let hash = &name[..16];
+            if let Some(file) = super::file(hash, "compute") {
+                println!("FIT {hash} from {} ({} views, interface {})", file.path.display(), file.views.len(), file.interface.is_some());
+            }
+            let host = match crate::shader_cache::host_shader(&std::fs::read(&path).unwrap()) {
+                Ok(host) => host,
+                Err(why) => {
+                    println!("FIT {hash} untranslated {why}");
+                    continue;
+                }
+            };
+            let mut with = host.clone();
+            let took = super::file(hash, "compute").is_some();
+            let fits = took && super::apply(hash, "compute", &mut with).is_some();
+            if let Some(Err(why)) = super::file(hash, "compute").map(|f| f.validate_sidecars(true)) {
+                println!("FIT {hash} not in the build's own folder: {why}");
+            }
+            println!("FIT {hash} {}", if fits { "yes" } else if took { "REFUSED" } else { "NOT READ" });
+            if let Ok(out) = std::env::var("LARP_FIT_OUT") {
+                for (kind, h) in [("title", &host), ("ours", &with)] {
+                    std::fs::write(format!("{out}/{hash}.{kind}.dxil"), &h.dxil).unwrap();
+                    let mut h = h.clone();
+                    h.dxil.clear();
+                    std::fs::write(format!("{out}/{hash}.{kind}.txt"), format!("{h:#?}")).unwrap();
+                }
+            }
+        }
+    }
+
     #[test]
     #[ignore = "set VODKA_LEGACY_SHADER_REPLACE_DIR to the v0.8.1 shader-replace folder"]
     fn legacy_tile_pack_is_rejected_even_for_an_explicit_override() {
@@ -2252,17 +2366,33 @@ mod tests {
     }
 
     #[test]
+    fn every_quick_program_is_shipped_with_its_contract() {
+        let listed = include_str!("../../../shaders/moonshine-shaders.txt");
+        for (hash, stage) in super::QUICK {
+            let stem = format!("{hash}.{stage}");
+            assert!(super::PROMOTIONS.iter().any(|(name, _)| *name == stem), "{stem}");
+            assert!(listed.lines().any(|line| line.trim() == stem), "{stem}");
+        }
+        assert!(super::quick_fits(true, true, 32));
+        assert!(!super::quick_fits(false, true, 32) && !super::quick_fits(true, false, 32) && !super::quick_fits(true, true, 64));
+    }
+
+    #[test]
     fn bundled_contract_detects_wrong_guest_entries_even_with_the_right_shape() {
         for &(stem, [cbvs, srvs, tsrvs, tuavs]) in super::PROMOTIONS {
             let mut file = test_file(1);
             file.path = format!("{stem}.dxil").into();
             assert!(file.validate_contract().is_err());
             file.cbvs = super::cbvs_of(cbvs).unwrap();
-            let (shift, roots) = super::srvs_of(srvs).unwrap();
-            file.srv_shift_dword = Some(shift);
-            file.srvs = roots;
+            if !srvs.is_empty() {
+                let (shift, roots) = super::srvs_of(srvs).unwrap();
+                file.srv_shift_dword = Some(shift);
+                file.srvs = roots;
+            }
             (file.tsrv_shift_dword, file.tsrvs) = super::tsrvs_of(tsrvs).unwrap();
-            file.tuavs = super::tuavs_of(tuavs).unwrap();
+            if !tuavs.is_empty() {
+                file.tuavs = super::tuavs_of(tuavs).unwrap();
+            }
             assert!(file.validate_contract().is_ok());
             file.tsrvs[0].2 += 1;
             assert!(file.validate_contract().is_err());
@@ -2296,7 +2426,7 @@ mod tests {
         let folder = |base, od: Option<u8>| Replacements {
             files: [(SHADOW, file(base)), (pixel, file(3)), (other, file(4))].into(),
             shadow_od: od.map_or_else(OnceLock::new, |byte| OnceLock::from(Some(file(byte)))),
-            ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(),
+            ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(), steady: OnceLock::new(),
         };
         let mut portable = folder(1, None);
         let without_face = portable.identity(false);
@@ -2457,7 +2587,7 @@ mod tests {
         let folder = Replacements {
             files: std::collections::HashMap::from([(promoted_key, promoted_file), (plain_key, plain_file)]),
             shadow_od: OnceLock::new(),
-            ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(),
+            ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(), steady: OnceLock::new(),
         };
         // With promotions disabled on this thread, the promoted replacement is cleanly
         // bypassed (`None`, zero refusals) while non-promoted replacements stay active.

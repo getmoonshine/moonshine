@@ -47,6 +47,7 @@ struct SPIRV_Cross_Input
 groupshared uint _79[1155];
 
 #include "trace_shadow_rays.hlsli"
+#include "steady.hlsli"
 
 uint spvPackHalf2x16(float2 value)
 {
@@ -3871,6 +3872,10 @@ void comp_main()
                     uint _14469 = 1077936128u | _14460;
                     uint _14476 = _14457 ? asuint(((_14469 & 2147483647u) == 0u) ? asfloat(_14469) : min(3.0f, asfloat(_14460))) : (_14453 ? 1065353216u : _14224);
                     float _14478 = 1.0f / asfloat(_14476);
+#if STEADY
+                    if (_14457)
+                        _14478 = steady_part(_14273, _14462, _14463, _13920, _14476);
+#endif
                     _14486 = _14457 ? 0u : _14231;
                     _14487 = _14450;
                     _14488 = _14457 ? asuint(mad(asfloat(_14457 ? asuint(_14478) : _14446), asfloat(_14457 ? asuint(_14463) : asuint(_14441)), _14462)) : (_14453 ? _13538 : _14225);

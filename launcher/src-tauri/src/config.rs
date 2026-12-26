@@ -250,7 +250,8 @@ pub(crate) const ENGINE_RULES: &[&str] = &[
     "LARP_PROVEN", "LARP_TEXTURE_HELP", "LARP_GAME_SPIN", "LARP_GAME_MARKS", "LARP_WORKER_ORDER", "LARP_STEADY_CULL", "LARP_LOAD_GUARDS", "LARP_BIG_SHARP", "LARP_HERD", "LARP_SMALL_CONDITIONS", "LARP_CLEAR_CARS", "LARP_LEAN_DRAWS",
     // (The launcher's own: what it does before the game starts.)
     "LARP_CLEAN_START",
-    "LARP_LEAFY_SHADOWS",
+    "LARP_LEAFY_SHADOWS", "LARP_STEADY_LAMPS", "LARP_EVEN_NOISE",
+    "LARP_BREATHING_BUDGETS", "LARP_CARD_AWAKE", "LARP_HOLD_DISTANCE", "LARP_QUICK_SHADERS",
 ];
 /// Options that have proven themselves on this PC and are on unless turned off. The engine takes them only when asked for,
 /// so they are asked for (`1`), or not (`0`).

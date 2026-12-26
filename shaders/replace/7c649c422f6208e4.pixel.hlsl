@@ -222,9 +222,10 @@ float4 main(PSInput inp) : SV_Target0
     }
     const float lumaTerm = 0.039999999105930328369140625f * rcp(0.039999999105930328369140625f + luma);
 
-    // Apply vignette color tint.
+    // Apply vignette color tint. (Moonshine: this is the darkening of the corners before the tone curve; the one after it,
+    // row 0x220, is further down. To 1.0.7 the switch left out only that one.)
     [branch]
-    if (asuint(r260.w) != 0u)
+    if (!noVignette && asuint(r260.w) != 0u)
     {
         color = mad(mad(r260.xyz, color, -color), vigWeight, color);
     }

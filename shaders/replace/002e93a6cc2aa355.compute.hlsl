@@ -50,6 +50,7 @@ struct SPIRV_Cross_Input
 };
 
 #include "trace_shadow_rays.hlsli"
+#include "steady.hlsli"
 
 uint spvPackHalf2x16(float2 value)
 {
@@ -3891,6 +3892,10 @@ void comp_main()
                     uint _16221 = 1077936128u | _16213;
                     uint _16228 = _16210 ? asuint(((_16221 & 2147483647u) == 0u) ? asfloat(_16221) : min(3.0f, asfloat(_16213))) : (_16206 ? 1065353216u : _15978);
                     float _16230 = 1.0f / asfloat(_16228);
+#if STEADY
+                    if (_16210)
+                        _16230 = steady_part(_16023, _16215, _16216, _15701, _16228);
+#endif
                     _16239 = _16210 ? 0u : _16004;
                     _16240 = _16210 ? asuint(mad(asfloat(_16210 ? asuint(_16230) : _16199), asfloat(_16210 ? asuint(_16216) : _16004), _16215)) : (_16206 ? _15284 : _15979);
                     _16241 = _16228;
@@ -4180,6 +4185,10 @@ void comp_main()
                     uint _16966 = 1077936128u | _16958;
                     uint _16972 = _16955 ? asuint(((_16966 & 2147483647u) == 0u) ? asfloat(_16966) : min(3.0f, asfloat(_16958))) : (_16951 ? 1065353216u : _16726);
                     float _16974 = 1.0f / asfloat(_16972);
+#if STEADY
+                    if (_16955)
+                        _16974 = steady_part(_16780, _16960, _16961, _15701, _16972);
+#endif
                     _16983 = _16955 ? 0u : _16732;
                     _16984 = 1086324736u;
                     _16985 = _16955 ? asuint(mad(asfloat(_16955 ? asuint(_16974) : _16732), asfloat(_16955 ? asuint(_16961) : _16944), _16960)) : (_16951 ? _15284 : _16725);

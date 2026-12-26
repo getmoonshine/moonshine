@@ -849,6 +849,7 @@ pub(crate) fn pressure_tick(frame: u64) {
     }
     if let Some(f) = card {
         window.world.sample(f, p.level);
+        crate::breath::tick(f.used, f.budget, p.level);
     }
     if let Some((f, interval)) = window.observe(frame, card, refused) {
         let level = p.level;
@@ -909,6 +910,7 @@ fn pool_free_mb(pools: crate::texheap::PoolBytes) -> [u64; 5] {
 /// figures a run on a small card is judged by.
 /// (LarpCity PR #5691.)
 fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64, f: Figures, interval: BudgetWindow) {
+    crate::mips::pace_line();
     let mb = |b: u64| b >> 20;
     let (heaps, taken, pool_free_mb) = crate::texheap::block_usage()
         .map_or((0, 0, None), |([_, pooled, all, taken], pools)| {

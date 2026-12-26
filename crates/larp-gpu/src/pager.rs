@@ -435,6 +435,8 @@ pub struct Title {
     /// `g_mem_stream_category_budgets`: [`CATEGORIES`] budgets of eight
     /// bytes each.
     pub categories: usize,
+    /// What each category holds: [`CATEGORIES`] counts of eight bytes each.
+    pub category_used: usize,
 }
 
 /// The title's streaming categories, each with a budget of its own.
@@ -702,6 +704,7 @@ pub fn open(base: usize, len: usize) {
     drop(lifecycle);
     lower_categories();
     elastic_arm(pages as u64 * PAGE as u64);
+    remember_categories();
     tracing::debug!(
         base = format_args!("{base:#x}"),
         len = format_args!("{:#x}", pages as usize * PAGE),
@@ -2429,6 +2432,62 @@ fn apply_elastic_step(l: &Locked<'_>, step: impl FnOnce(u64, u64) -> u64) -> Opt
     Some(next)
 }
 
+/// Moonshine: the category budgets as the run started with them ([`lower_categories`] is done), for [`breathe`].
+static CATEGORY_START: OnceLock<[u64; CATEGORIES]> = OnceLock::new();
+
+fn remember_categories() {
+    let t = title();
+    if t.categories != 0 {
+        // SAFETY: ten live budgets of the title; its init is paused.
+        let _ = CATEGORY_START.set(std::array::from_fn(|i| unsafe { ((t.categories + i * 8) as *const u64).read_volatile() }));
+    }
+}
+
+/// A category's budget at `share` thousandths of what the run started with; the small ones stay whole.
+fn category_at(start: u64, share: u32) -> u64 {
+    if start <= CATEGORY_FLOOR || share >= 1000 {
+        return start;
+    }
+    ((u128::from(start) * u128::from(share) / 1000) as u64 & !0xFFFF).max(CATEGORY_FLOOR)
+}
+
+/// Sets every category's budget to `share` thousandths of what the run started with (`crate::breath`). The title asks for
+/// them anew at each look (title+0x5097550, from its fit of the streamed memory and from its own control of how far
+/// detail reaches), so it lets go of what matters least by itself. The pool's own budget stays, for what must load.
+/// In MB what the five large categories hold and may hold; `None` before the title has set them.
+pub(crate) fn breathe(share: u32) -> Option<[[u64; 5]; 2]> {
+    Some(set_categories(&Locked::take(), CATEGORY_START.get()?, share))
+}
+
+/// In MB what each of the title's ten sorts of streamed things holds, and may hold; `None` where it is not known. For the log.
+pub(crate) fn categories() -> Option<[[u64; CATEGORIES]; 2]> {
+    CATEGORY_START.get()?;
+    let t = title();
+    if t.category_used == 0 {
+        return None;
+    }
+    // SAFETY: the title's ten budgets and counts, eight bytes each in its image, read without its lock.
+    let read = |at: usize| std::array::from_fn(|i| unsafe { ((at + i * 8) as *const u64).read_volatile() } >> 20);
+    Some([read(t.category_used), read(t.categories)])
+}
+
+fn set_categories(l: &Locked<'_>, start: &[u64; CATEGORIES], share: u32) -> [[u64; 5]; 2] {
+    let t = l.0;
+    let mut now = [[0; 5]; 2];
+    for (i, &start) in start.iter().enumerate() {
+        let budget = category_at(start, share);
+        // SAFETY: the title's ten budgets and counts, eight bytes each in its image; it reads a budget in one load.
+        let held = unsafe {
+            ((t.categories + i * 8) as *mut u64).write_volatile(budget);
+            if t.category_used == 0 { 0 } else { ((t.category_used + i * 8) as *const u64).read_volatile() }
+        };
+        if i < 5 {
+            (now[0][i], now[1][i]) = (held >> 20, budget >> 20);
+        }
+    }
+    now
+}
+
 /// The allocator's frame line, in every build, beside the line of changes
 /// of title memory's mapping (`crate::host`).
 pub(crate) fn line(frames: f64) {
@@ -2537,6 +2596,7 @@ mod tests {
             starved: (&raw mut starved) as usize,
             peak: (&raw mut peak) as usize,
             categories: 0,
+            category_used: 0,
         };
         // This isolated pool has no concurrent users and needs no title lock.
         let t = Locked(&title);
@@ -2646,6 +2706,35 @@ mod tests {
         assert_eq!(elastic_next(raised, base, most, 1500 * MB, 0, 10, 4000 * MB, 0, target), raised);
         // At the lowered budget nothing goes lower.
         assert_eq!(elastic_next(base, base, most, 100 * MB, 0, ELASTIC_CALM, 6000 * MB, 0, target), base);
+    }
+
+    #[test]
+    fn a_share_leaves_small_categories_whole_and_comes_back_exactly() {
+        const MIB: u64 = 1 << 20;
+        assert_eq!(category_at(1070 * MIB, 1000), 1070 * MIB);
+        assert_eq!(category_at(1000 * MIB, 600), 600 * MIB);
+        assert_eq!(category_at(1069 * MIB + 0x10000, 610) & 0xFFFF, 0);
+        assert_eq!(category_at(8 * MIB, 600), 8 * MIB);
+        assert_eq!(category_at(20 * MIB, 600), 16 * MIB);
+        assert_eq!(category_at(0, 600), 0);
+    }
+
+    #[test]
+    fn the_shares_go_into_the_titles_budgets_and_leave_the_pools() {
+        const MIB: u64 = 1 << 20;
+        with_map_pool(6236 * MIB, 2, |t, _| {
+            // As the run of 25 December started.
+            let start = [1070, 142, 115, 46, 58, 37, 8, 37, 1, 0].map(|mb| mb * MIB);
+            let (mut budgets, mut held) = (start, [900 * MIB; CATEGORIES]);
+            let title = Title { categories: (&raw mut budgets) as usize, category_used: (&raw mut held) as usize, ..*t.0 };
+            let l = std::mem::ManuallyDrop::new(Locked(&title));
+            assert_eq!(set_categories(&l, &start, 600), [[900; 5], [642, 85, 69, 27, 34]]);
+            assert!(budgets.iter().zip(start).all(|(now, was)| *now <= was && now % PAGE as u64 == 0));
+            assert_eq!(budgets[6..], start[6..].iter().enumerate().map(|(i, b)| if i == 1 { budgets[7] } else { *b }).collect::<Vec<_>>());
+            assert_eq!((held, t.budget()), ([900 * MIB; CATEGORIES], 6236 * MIB));
+            set_categories(&l, &start, 1000);
+            assert_eq!(budgets, start);
+        });
     }
 
     #[test]
@@ -2979,6 +3068,7 @@ mod tests {
                     starved: TEST_STARVED.as_ptr() as usize,
                     peak: TEST_PEAK.as_ptr() as usize,
                     categories: TEST_CATEGORIES[0].as_ptr() as usize,
+                    category_used: 0,
                 },
                 |at, len| {
                     (at..at + len).contains(&TEST_WRITING.load(Relaxed))

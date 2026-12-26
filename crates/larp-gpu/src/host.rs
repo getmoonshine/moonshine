@@ -22563,6 +22563,7 @@ impl Meter {
             crate::cpusample::start();
             crate::lab::frame(dt_us, frame_draws);
             crate::boost::frame(dt_us, frame_draws);
+            crate::cardawake::frame(frame_draws);
             #[cfg(windows)]
             crate::list::prof::frame(dt_us, frame_draws);
             crate::collect::frame(dt_us, frame_draws);

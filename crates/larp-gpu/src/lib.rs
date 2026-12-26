@@ -15,7 +15,11 @@
 //! share, [`console`] which console model the title sees. Planned:
 //! `present` (swap chain).
 
+mod breath;
+/// The noise of the shadows of lamps fits the checkerboard it is used on.
+mod evennoise;
 mod bumps;
+mod cardawake;
 mod stages;
 mod waits;
 mod submitzones;

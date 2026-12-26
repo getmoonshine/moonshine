@@ -1425,10 +1425,10 @@ pub const SETTINGS: &[Setting] = &[
         key: "vignette",
         page: Page::Picture,
         label: "Vignette",
-        about: "Experimental. Off: the corners of the picture are not darkened.",
+        about: "Off: the corners of the picture are not darkened.",
         target: Target::ScreenEffect(ScreenEffect::Vignette),
         choices: SWITCH,
-        when: When::Start("the title's shaders are translated with it once, at start"),
+        when: When::Now,
         env: Some("LARP_VIGNETTE"),
     },
     Setting {
@@ -3319,7 +3319,7 @@ mod tests {
     fn the_screen_effects_keep_the_titles_look_unless_asked() {
         let keys = ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "screen_overlay", "lens_flare", "calm_shadows", "heat_haze"];
         // Drawn without by our version of the final pass, and the flares by a call of the title's own: these show at once.
-        let live = ["dark_edges", "screen_overlay", "lens_flare", "calm_shadows"];
+        let live = ["vignette", "dark_edges", "screen_overlay", "lens_flare", "calm_shadows"];
         for key in keys {
             let s = SETTINGS.iter().find(|s| s.key == key).expect(key);
             assert!(matches!(s.target, Target::ScreenEffect(_)), "{key}");

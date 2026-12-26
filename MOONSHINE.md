@@ -1,4 +1,4 @@
-# Moonshine 4.94
+# Moonshine 4.99
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -18,6 +18,61 @@ Both are from Jaxe 2026.12.24.2 (GPL-3.0-or-later, github.com/JaxeMaster/Jaxe), 
   second build of `6d7fe7745ab9c6d8` (`shader-replace/radeon-rays`), in which a ray from or to nowhere, or without a direction, is a miss. Other cards use the plain one, byte for byte.
 - **Radeon safe mode** (off; Settings, Game, Fixes; `LARP_RADEON_SAFE=1`). Leaves out four draws that Radeon cards were seen to stop at or to draw wrongly
   (`vendor.rs`, `RADEON_LEFT_OUT`). The dots of weapon sights go missing with it, so it is for those whose game crashes.
+
+## New in 5.0
+
+Not seen in the game when this was written.
+
+- **No stripes under lamps** (`evennoise.rs`, `LARP_EVEN_NOISE=0` without; every card, with ray-traced local shadows or not). For small shadows the game walks from each pixel across the picture towards each lamp, and hides the steps with a noise.
+  Four of its programs do every second pixel only, and on a checkerboard that noise makes waves of 5 pixels: slanted stripes on cars at night. Measured in a picture and reckoned, they agree in direction and width. The four get other numbers in the same
+  formula, so the work is the same. In a model of the game's smoothing and its upscaler 0.0045 is left, where 0.0111 was. It is the game's own fault, not one of the translation.
+- **A card that stays far too full lets go of more** (`breath.rs`). The title's streaming budgets stopped at 60 % and a run at 4K stayed 200 to 590 MB over. While it is more than 150 MB over they now go on down to 40 %, a step in 60 frames, and come back as before.
+  The log says every 600 frames what each of the ten holds.
+
+## New in 4.99
+
+Not seen in the game when this was written.
+
+- **Ray-traced shadows of lamps hold still** (`shaders/replace/steady.hlsli`, `LARP_STEADY_LAMPS=0` without; every card), after a player saw them boil at night. The game evens such a shadow out over three frames at most, so its soft edge is a third
+  chance in every frame. Now eight, from the third frame on. Reckoned beside the game's way with rays that hit by chance: 40 to 65 % less change from frame to frame in the middle of an edge, the light the same to within a hundredth. A pixel that
+  goes from full light to full shadow starts over, so what moves is halfway there in two frames as before; the last bit of it fades for longer. It costs nothing to speak of. Only with Ray-traced local shadows above Low.
+- **Four switches of the Engine page work** (`config.rs`). Let go when VRAM is overfull, Keep the card awake, Hold the draw distance and Quicker shaders were on, as they should be, but the launcher did not know their names, so turning them off did
+  nothing (4.95 to 4.98). A test now holds every switch of the page against the launcher's list.
+
+## New in 4.98
+
+Not seen in the game when this was written.
+
+- **Quicker shaders** (`shader_replace.rs`, `QUICK`; `LARP_QUICK_SHADERS=0` without; NVIDIA alone). Seven of the game's compute programs in the hand-written form of Tequila 0.7.0 (GPL-3.0-or-later, recompdev and contributors).
+  Tequila has 64 that we had not. 46 of them fit this engine as they are. Those were reckoned on the processor beside the game's own, with wild and with likely inputs. Eleven gave the same values, one of them to the rounding, and seven of
+  the eleven took time in our runs: 1.4 ms of a frame at 4K, all told, before. The rest are left out: they give some values that differ (the fog and clouds, the resolve of the game's own upscaler, the bent cones), or could not be judged.
+  Tequila says itself that its rewrites hardly move the frame rate.
+
+## New in 4.97
+
+- **Crisp reflections and Raw reflections can always be turned off** (`render.ts`). Both need Ray Reconstruction. With that off their switches were greyed out, and one that was on stood on for good. It did nothing then, but looked stuck. Found by a player.
+  With Ray Reconstruction on, each flip of Crisp reflections reaches the picture at once, in the launcher's file and with F10 (now a test).
+
+## New in 4.96
+
+Three things from Tequila 0.7.0 (GPL-3.0-or-later, recompdev and contributors; the first of them from larp-more-better v0.8.1). None was seen in the game when this was written.
+
+- **Draw distance holds for objects** (`larp-hle`, `hold_object_distance`; `LARP_HOLD_DISTANCE=0` without). The game copies the setting into the number it divides its distances by as it applies its settings (title+0x2243612), and puts 1 there
+  as a world begins (title+0x1df504d). So what was set before the start moved the grass alone, until something was changed with F10. Now it is put back once a frame, and the log says when. The PC presets Low (70 %) and Medium (90 %) get it too.
+- **Texture uploads are spread over frames** (`mips.rs`, `pace`; `LARP_MIPS_FRAME_BUDGET_MB`, 48; `0` without). A burst of streamed textures went ahead of one frame, all of it. Past 48 MB a frame the rest waits, at most three frames or so, but never one
+  that something may be reading already: a thing keeps its last texture, whole, until the new one is there. The log has the largest burst (`texture uploads:`). In the run of 25 December one such copy took 90 ms; how large it was, that log did not say.
+- **The card stays awake** in menus and on black screens (`cardawake.rs`, `LARP_CARD_AWAKE=0` without; NVIDIA alone), for three minutes at most: the driver's boost, and a little work on a black screen. Tequila measured four or five frames of 40 to 57 ms
+  after each menu on an RTX 4080 SUPER, and one or none with it.
+
+## New in 4.95
+
+Neither was seen in the game when this was written.
+
+- **Vignette goes off** (`vignette`, `LARP_VIGNETTE`; `screen_effects.rs`, `7c649c422f6208e4.pixel.hlsl`), after a player found that the switch did nothing. The game's last pass darkens the corners twice: before its tone curve, and after. To 1.0.7
+  only the second was left out. Now both are, and the switch shows at once, without a new start. The darkening while aiming or driving fast comes by the first of them, so it goes with it.
+- **Let go when VRAM is overfull** (`breath.rs`, `LARP_BREATHING_BUDGETS`, on; `=0` without). The game streams by ten budgets, set once at its start, and asks for them anew at each look (title+0x5097550). In a run at 4K with the game's own upscaler on an
+  8 GB card, the card held up to 7.3 GB of the 6.9 Windows gives it: 22 frames a second became 15, and 587 of the 690 long frames of the run were in those minutes, with the textures at their last level all the while. Now, while the card
+  is over what Windows gives, the budgets go down in small steps to 60 % at the least, and the game lets go of what matters least to it. They come back once there is room and the textures have their detail. A card with room never gets here.
 
 ## New in 4.94
 

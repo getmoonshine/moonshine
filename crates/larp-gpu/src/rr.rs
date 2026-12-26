@@ -136,7 +136,7 @@ pub fn ask_crisp(on: bool) {
     }
 }
 
-pub(crate) fn crisp() -> bool {
+pub fn crisp() -> bool {
     CRISP.load(Relaxed)
 }
 

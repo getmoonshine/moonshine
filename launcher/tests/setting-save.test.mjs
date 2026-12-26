@@ -176,7 +176,7 @@ test('Auto preserves the multiplier on NVIDIA and unknown GPUs, and valid choice
   }
 })
 
-test('Raw reflections can be changed only on NVIDIA with DLSS and Ray Reconstruction on', () => {
+test('Raw reflections can be turned on only on NVIDIA with DLSS and Ray Reconstruction on', () => {
   const dim = (gpu, values) =>
     Object.assign(launcher(gpu, values), {
       config: { launch: {} }, t: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]), renderDimensions: () => '',
@@ -188,7 +188,9 @@ test('Raw reflections can be changed only on NVIDIA with DLSS and Ray Reconstruc
     assert.equal(dim(nvidia, { upscaler, ray_reconstruction: 'on' }).offHint, 'Only when Upscaler is set to DLSS or Auto.')
   }
   for (const rr of ['default', 'off']) {
-    const off = dim(nvidia, { upscaler: 'dlss', ray_reconstruction: rr, raw_reflections: 'on' })
+    // One left on can go off all the same.
+    assert.equal(dim(nvidia, { upscaler: 'dlss', ray_reconstruction: rr, raw_reflections: 'on' }).disabled, false)
+    const off = dim(nvidia, { upscaler: 'dlss', ray_reconstruction: rr })
     assert.equal(off.disabled, true)
     assert.match(off.offHint, /Turn on .*Ray Reconstruction.* first/)
   }

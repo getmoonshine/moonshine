@@ -1417,6 +1417,30 @@ fn panel_edits_preview_before_save_round_trip_and_reset() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// A player found the switch on for good. It is not: each flip reaches the pass that tells Ray Reconstruction, at once.
+#[test]
+fn crisp_reflections_go_off_again_at_once() {
+    if !isolated(&[]) { return }
+    let mut s = menu_with_options();
+    s.path = std::env::temp_dir().join(format!("moonshine-crisp-{}.ini", std::process::id()));
+    std::fs::write(&s.path, "[picture]\ncrisp_reflections = default\n").unwrap();
+    s.file = file::File::parse("[picture]\ncrisp_reflections = default\n");
+    let o = s.opts.iter().position(|o| o.def.key == "crisp_reflections").unwrap();
+    for on in [true, false, true, false] {
+        change::change(&mut s, o, Some(usize::from(on)));
+        assert_eq!(larp_gpu::rr::crisp(), on);
+        let saved = std::fs::read_to_string(&s.path).unwrap();
+        assert!(saved.contains(&format!("crisp_reflections = {}\n", if on { "on" } else { "off" })));
+        // And so the next start has it.
+        let opts = crate::settings::options(&s.path, &file::File::parse(&saved));
+        assert_eq!(opts[o].written(), Some(f64::from(u8::from(on))));
+    }
+    change::change(&mut s, o, Some(1));
+    change::change(&mut s, o, None);
+    assert!(!larp_gpu::rr::crisp(), "the default is off");
+    std::fs::remove_file(&s.path).unwrap();
+}
+
 #[test]
 fn overlay_environment_overrides_are_fixed_and_leave_the_file_alone() {
     if !isolated(&[
