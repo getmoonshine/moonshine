@@ -153,6 +153,13 @@ fn stage_replacements(out: &Path, built: &[PathBuf]) {
         if !amer.is_empty() {
             stage(&dir.join("amer"), &amer);
         }
+        for folder in ["aim", "leafy"] {
+            let other: Vec<PathBuf> = std::fs::read_dir(out.join(folder)).into_iter().flatten().flatten().map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|e| e == "dxil")).collect();
+            if !other.is_empty() {
+                stage(&dir.join(folder), &other);
+            }
+        }
         let guarded = out.join("radeon-rays").join("6d7fe7745ab9c6d8.compute.dxil");
         if guarded.is_file() {
             stage(&dir.join("radeon-rays"), &[guarded]);
@@ -272,6 +279,19 @@ fn replacements() {
             let od = dir.join(format!("{name}.dxil"));
             if !fresh(&od) {
                 jobs.push((path.as_path(), od, profile, "-Od"));
+            }
+        }
+        // Further builds: with the aim test in it (`LARP_TREE_FIND=1`), and with leaves in the shadows of trees.
+        let source = std::fs::read_to_string(path).unwrap_or_default();
+        for (folder, include, options) in [("aim", "#include \"aim.hlsli\"", "-O3 -DAIM=1 -DLEAFY=1"), ("leafy", "#include \"leafy.hlsli\"", "-O3 -DLEAFY=1")] {
+            if !source.contains(include) {
+                continue;
+            }
+            let dir = out.join(folder);
+            std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+            let other = dir.join(format!("{name}.dxil"));
+            if !fresh(&other) {
+                jobs.push((path.as_path(), other, profile, options));
             }
         }
         if name == "6d7fe7745ab9c6d8.compute" {

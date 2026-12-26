@@ -243,6 +243,13 @@ pub fn raw_reflections() -> bool {
     RAW_REFLECTIONS.load(Ordering::Relaxed)
 }
 
+static SHARPER_TEXTURES: AtomicBool = AtomicBool::new(false);
+
+/// Whether textures are loaded for the size of the screen (`apps/larp`, `finer`), from the next frame on.
+pub fn sharper_textures() -> bool {
+    SHARPER_TEXTURES.load(Ordering::Relaxed)
+}
+
 // The menu writes only the choice. The weather thread owns all game memory changes.
 static RAIN_FIX: AtomicU8 = AtomicU8::new(0);
 static RAIN_HOOK: AtomicBool = AtomicBool::new(false);
@@ -409,7 +416,9 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::FramePacing
         | Target::AnisotropicFiltering
         | Target::FullReflections
-        | Target::RawReflections => {
+        | Target::RawReflections
+        | Target::CrispReflections
+        | Target::SharperTextures => {
             match text.trim().to_ascii_lowercase().as_str() {
                 "0" | "off" | "false" | "no" => Some(0.0),
                 "1" | "on" | "true" | "yes" => Some(1.0),
@@ -534,6 +543,8 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::AnisotropicFiltering => larp_gpu::ask_aniso16(value != Some(0.0)),
         Target::FullReflections => FULL_REFLECTIONS.store(value == Some(1.0), Ordering::Relaxed),
         Target::RawReflections => RAW_REFLECTIONS.store(value == Some(1.0), Ordering::Relaxed),
+        Target::CrispReflections => larp_gpu::rr::ask_crisp(value == Some(1.0)),
+        Target::SharperTextures => SHARPER_TEXTURES.store(value == Some(1.0), Ordering::Relaxed),
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::FirstPersonFov => FIRST_PERSON_FOV.store(value.unwrap_or(0.0) as u8, Ordering::Relaxed),
         // Read once, at the first translation; the aim vignette by `apps/larp` through
@@ -637,6 +648,8 @@ fn ours_status(def: &Setting) -> String {
         | Target::AnisotropicFiltering
         | Target::FullReflections
         | Target::RawReflections
+        | Target::CrispReflections
+        | Target::SharperTextures
         | Target::ScreenEffect(_)
         | Target::DrawScale
         | Target::PanelScale
@@ -1092,6 +1105,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::AnisotropicFiltering
             | Target::FullReflections
             | Target::RawReflections
+            | Target::CrispReflections
+            | Target::SharperTextures
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)
@@ -1155,6 +1170,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::AnisotropicFiltering
             | Target::FullReflections
             | Target::RawReflections
+            | Target::CrispReflections
+            | Target::SharperTextures
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)

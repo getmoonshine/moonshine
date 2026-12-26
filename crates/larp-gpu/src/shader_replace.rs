@@ -120,6 +120,8 @@ struct View {
     slot: u8,
     dword: u32,
     positions: bool,
+    /// Only the counters of those (`u<SLOT_RT_COUNTS>`): the aim test ([`Replacements::aiming`]).
+    counts: bool,
 }
 
 impl std::fmt::Display for Binding {
@@ -440,6 +442,8 @@ struct Replacements {
     shadow_od: OnceLock<Option<File>>,
     /// [`RAY_SORT`] with the ray guard, where the card is one that needs it.
     ray_guard: OnceLock<Option<File>>,
+    aiming: OnceLock<HashMap<ReplacementKey, File>>,
+    leafy: OnceLock<HashMap<ReplacementKey, File>>,
 }
 
 /// The usable files of the folder, or why the folder was not read.
@@ -552,6 +556,12 @@ impl Replacements {
                 "shader replacements: the calmer road does not fit this card's heap or the texture sharpness: the game's own is used"));
             return None;
         }
+        if crate::treefind::on() && let Some(aiming) = self.aiming(key) {
+            return Some(aiming);
+        }
+        if let Some(leafy) = self.leafy(key) {
+            return Some(leafy);
+        }
         if key == RAY_SORT && crate::host::ray_guard() {
             return Some(self.guarded_rays(base).unwrap_or(base));
         }
@@ -577,6 +587,54 @@ impl Replacements {
                 }
             })
             .as_ref()
+    }
+
+    /// The builds of our programs in a folder beside them, with the same interface; `counts`: they write to the counters too.
+    fn beside(&self, folder: &str, counts: bool) -> HashMap<ReplacementKey, File> {
+        let mut found = HashMap::new();
+        for (&key, base) in &self.files {
+            let Some(path) = base.path.parent().zip(base.path.file_name()).map(|(dir, name)| dir.join(folder).join(name)) else { continue };
+            if !path.is_file() || base.views.is_empty() {
+                continue;
+            }
+            match load(&path) {
+                Ok((_, mut other)) => {
+                    other.views.clone_from(&base.views);
+                    other.views[0].counts = counts;
+                    other.interface.clone_from(&base.interface);
+                    other.heap = base.heap;
+                    found.insert(key, other);
+                }
+                Err(why) => tracing::warn!(file = %path.display(), %why, "shader replacements: the plain build is used"),
+            }
+        }
+        found
+    }
+
+    /// The build of a program with the aim test in it (`treefind`), if there is one: only asked for with that test on.
+    fn aiming(&self, key: ReplacementKey) -> Option<&File> {
+        self.aiming
+            .get_or_init(|| {
+                let found = self.beside("aim", true);
+                tracing::info!(programs = found.len(), "aim test: on (LARP_TREE_FIND=1)");
+                found
+            })
+            .get(&key)
+    }
+
+    /// The build with leaves in the shadows of trees (`shaders/replace/leafy.hlsli`; on, `LARP_LEAFY_SHADOWS=0` without), for
+    /// the programs that have one: those of the ray-traced sun shadows near the camera.
+    fn leafy(&self, key: ReplacementKey) -> Option<&File> {
+        self.leafy
+            .get_or_init(|| {
+                if !crate::enabled_by_default("LARP_LEAFY_SHADOWS") {
+                    return HashMap::new();
+                }
+                let found = self.beside("leafy", false);
+                tracing::info!(programs = found.len(), "ray-traced sun shadows: trees have leaves (LARP_LEAFY_SHADOWS=0: without)");
+                found
+            })
+            .get(&key)
     }
 
     /// [`RAY_SORT`]'s build with the ray guard. One that is missing or reads anything else leaves the plain one.
@@ -632,7 +690,7 @@ impl Replacements {
             for v in &file.views {
                 hash.update(&v.slot.to_le_bytes());
                 hash.update(&v.dword.to_le_bytes());
-                hash.update(&[u8::from(v.positions)]);
+                hash.update(&[u8::from(v.positions) | u8::from(v.counts) << 1]);
             }
             hash.update(&(file.cbvs.len() as u64).to_le_bytes());
             for &(b_reg, slot, entry) in &file.cbvs {
@@ -1025,7 +1083,7 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
         refused,
         "shader replacements: folder read"
     );
-    Ok(Replacements { files, shadow_od: OnceLock::new(), ray_guard: OnceLock::new() })
+    Ok(Replacements { files, shadow_od: OnceLock::new(), ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new() })
 }
 
 /// The (hash, stage name, stage) a file of the folder is for, by its name:
@@ -1080,7 +1138,7 @@ fn views(path: &Path) -> Result<(Vec<View>, bool), String> {
         if views.iter().any(|v| u32::from(v.k) == k) {
             return Err(bad(&format!("structure view {k} declared twice")));
         }
-        views.push(View { k: k as u8, slot, dword, positions });
+        views.push(View { k: k as u8, slot, dword, positions, counts: false });
     }
     if views.is_empty() {
         return Err("it declares no structure view".to_owned());
@@ -1608,6 +1666,9 @@ fn with_views(host: &HostShader, views: &[View]) -> Result<HostShader, String> {
                     with.root_uavs.push(slot);
                 }
             }
+        }
+        if v.counts && !with.root_uavs.contains(&SLOT_RT_COUNTS) {
+            with.root_uavs.push(SLOT_RT_COUNTS);
         }
     }
     Ok(with)
@@ -2221,7 +2282,7 @@ mod tests {
             resource_kind: Some(super::KIND_STRUCTURE),
         });
         assert!(file.validate_sidecars(true).is_err());
-        file.views.push(super::View { k: 0, slot: 1, dword: 8, positions: false });
+        file.views.push(super::View { k: 0, slot: 1, dword: 8, positions: false, counts: false });
         assert!(file.validate_sidecars(true).is_ok());
         file.views[0].k = 1;
         assert!(file.validate_sidecars(true).is_err());
@@ -2235,7 +2296,7 @@ mod tests {
         let folder = |base, od: Option<u8>| Replacements {
             files: [(SHADOW, file(base)), (pixel, file(3)), (other, file(4))].into(),
             shadow_od: od.map_or_else(OnceLock::new, |byte| OnceLock::from(Some(file(byte)))),
-            ray_guard: OnceLock::new(),
+            ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(),
         };
         let mut portable = folder(1, None);
         let without_face = portable.identity(false);
@@ -2396,7 +2457,7 @@ mod tests {
         let folder = Replacements {
             files: std::collections::HashMap::from([(promoted_key, promoted_file), (plain_key, plain_file)]),
             shadow_od: OnceLock::new(),
-            ray_guard: OnceLock::new(),
+            ray_guard: OnceLock::new(), aiming: OnceLock::new(), leafy: OnceLock::new(),
         };
         // With promotions disabled on this thread, the promoted replacement is cleanly
         // bypassed (`None`, zero refusals) while non-promoted replacements stay active.

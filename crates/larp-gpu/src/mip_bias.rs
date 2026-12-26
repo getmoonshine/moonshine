@@ -88,7 +88,8 @@ pub(crate) fn set_scale(ratio: Option<f32>) {
     RENDER_RATIO.store(bits, Relaxed);
 }
 
-fn render_ratio() -> Option<f32> {
+/// The scene's width over the display's while DLSS, FSR or XeSS is active.
+pub fn render_ratio() -> Option<f32> {
     let bits = RENDER_RATIO.load(Relaxed);
     (bits != 0).then(|| f32::from_bits(bits))
 }

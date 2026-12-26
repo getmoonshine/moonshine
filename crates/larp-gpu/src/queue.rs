@@ -1383,11 +1383,16 @@ static FRAMES: AtomicU64 = AtomicU64::new(0);
 /// What runs after each present, on the presenting thread, once the host's
 /// Present has returned (`larp-hle` gameinput: the time from a change of
 /// pad state to the presents after it).
-static ON_PRESENT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+static ON_PRESENT: [std::sync::OnceLock<fn()>; 2] = [const { std::sync::OnceLock::new() }; 2];
 
-/// Sets what runs after each present.
+/// Adds what runs after each present (one that is there already stays there once).
 pub fn on_present(hook: fn()) {
-    let _ = ON_PRESENT.set(hook);
+    for place in &ON_PRESENT {
+        if std::ptr::fn_addr_eq(*place.get_or_init(|| hook), hook) {
+            return;
+        }
+    }
+    tracing::error!("no place left for what runs after each present");
 }
 
 /// Frames presented so far ([`FRAMES`]).
@@ -1561,7 +1566,7 @@ extern "system" fn present(
     {
         let late = LatePresent { planes: shown, _held: held };
         crate::submitahead::push_present(move || late.run());
-        if let Some(hook) = ON_PRESENT.get() {
+        for hook in ON_PRESENT.iter().filter_map(std::sync::OnceLock::get) {
             hook();
         }
         return S_OK;
@@ -1570,7 +1575,7 @@ extern "system" fn present(
     crate::submitahead::drain(crate::submitahead::Drain::Present);
     show(&shown);
     drop(order);
-    if let Some(hook) = ON_PRESENT.get() {
+    for hook in ON_PRESENT.iter().filter_map(std::sync::OnceLock::get) {
         hook();
     }
     // The profiler's frame: from present to present.

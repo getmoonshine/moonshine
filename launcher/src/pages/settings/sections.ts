@@ -11,10 +11,10 @@ export type Group = [string, string[]]
 export const groups: Partial<Record<SettingsTab, Group[]>> = {
   graphics: [
     ['Preset', ['preset', 'console']],
-    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction', 'raw_reflections']],
+    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction', 'raw_reflections', 'crisp_reflections']],
     ['Frame generation', ['frame_generation', 'frame_generator', 'useMfgUnlocker']],
     ['Input delay', ['reflex', 'frame_warp']],
-    ['Detail', ['texture_detail', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'big_detail', 'crowd_density', 'traffic_density']],
+    ['Detail', ['texture_detail', 'texture_sharpness', 'sharper_textures', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'big_detail', 'crowd_density', 'traffic_density']],
     ['Effects', ['clear_picture', 'dark_edges', 'screen_overlay', 'vignette', 'aim_vignette', 'lens_flare', 'depth_of_field', 'motion_blur', 'heat_haze', 'color_filter', 'calm_shadows']],
     ['Experimental', neuralRenderingFields],
   ],

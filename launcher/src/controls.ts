@@ -534,7 +534,7 @@ export const postfxFields: string[] = [
 ]
 
 /** World detail & population: lower to cut CPU load in the city (applied live). */
-export const worldFields: string[] = ['texture_detail', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'big_detail', 'crowd_density', 'traffic_density']
+export const worldFields: string[] = ['texture_detail', 'texture_sharpness', 'sharper_textures', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'big_detail', 'crowd_density', 'traffic_density']
 
 export const neuralRenderingFields = [
   'neural_rendering',
@@ -554,6 +554,7 @@ export const upscalingTabFields: string[] = [
   'upscaler_mode',
   'ray_reconstruction',
   'raw_reflections',
+  'crisp_reflections',
   ...neuralRenderingFields,
   'upscaler_sharpening',
   'frame_generation',
@@ -612,6 +613,7 @@ export const friendlyDescriptions: Record<string, string> = {
   upscaler: '',
   upscaler_mode: 'Higher quality looks sharper. Performance gives more FPS.',
   ray_reconstruction: 'Uses AI to make ray-traced reflections and shadows cleaner.',
+  crisp_reflections: 'Ray Reconstruction blurs what shiny surfaces reflect less. Can bring some grain.',
   raw_reflections: 'Sharper, fuller reflections, especially on water. Costs some FPS.',
   neural_rendering: 'Experimental AI lighting boost for RTX GPUs. Heavy on FPS and VRAM.',
   neural_rendering_scale: 'Lower values boost FPS with softer AI lighting.',
@@ -633,6 +635,7 @@ export const friendlyDescriptions: Record<string, string> = {
   texture_detail: 'Lower this if you run out of VRAM.',
   texture_sharpness: 'Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.',
   anisotropic_filtering: 'Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game’s own, lower levels. After a change, the next start prepares some shaders again.',
+  sharper_textures: 'Loads finer textures under DLSS, FSR or XeSS, also when you drive fast. Takes VRAM: on a card with 8 GB it can stutter.',
   full_reflections: 'Reflections in water and glass look sharper. Costs some FPS.',
   decoration_resolution_shift: 'Controls tattoo and decal sharpness (0 = full, 3 = 1/8). Restart required.',
   motion_blur: '',
@@ -643,7 +646,7 @@ export const friendlyDescriptions: Record<string, string> = {
   dark_edges: 'Darkens the top, bottom and sides of the picture, most of all at night.',
   screen_overlay: 'Lays a faint texture over the whole picture.',
   lens_flare: 'Flares from the sun and bright lamps.',
-  calm_shadows: 'Takes the grain out of the soft shadow under moving cars and people.',
+  calm_shadows: 'Takes the flicker out of the soft shadow under moving cars and people.',
   heat_haze: 'Adds a shimmer above hot surfaces.',
   draw_scale: 'Lower this to show fewer distant objects and improve FPS.',
   big_detail: 'How far away trees, vehicles and buildings keep their full detail. Higher means less popping in and a lower frame rate. Easiest to set while playing, in F10.',
@@ -690,7 +693,9 @@ export const titleSwitchOff: Partial<Record<string, string>> = {
   panel_show: 'off',
   ray_reconstruction: 'off',
   raw_reflections: 'off',
+  crisp_reflections: 'off',
   full_reflections: 'off',
+  sharper_textures: 'off',
   neural_rendering: 'off',
   frame_warp: 'off',
 }
@@ -1018,6 +1023,7 @@ export function fitBadges(key: string, launch: LaunchOptions, display?: Display)
     case 'ray_reconstruction':
     case 'neural_rendering': return ['Experimental', 'Heavy VRAM']
     case 'raw_reflections':
+    case 'crisp_reflections':
     case 'frame_warp': return ['Experimental']
     case 'dlssPreset': return ['M', 'L'].includes(launch.dlssPreset) ? ['Experimental'] : []
     case 'frame_generation': return ['Heavy VRAM']

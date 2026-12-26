@@ -315,7 +315,7 @@ fn make_ready() -> Option<Ready> {
     let dwords = COUNTS_DWORDS;
     // Moonshine (larpcity/larp #2335, by way of LarpCity Neo's patch 0201): only diagnostics builds read the counts, and
     // the ray tracing replacements add to them for every wave: in the PC's memory each of those goes over the bus.
-    let on_card = !cfg!(feature = "diagnostics") && crate::enabled_by_default("LARP_RT_COUNTS_ON_CARD");
+    let on_card = !cfg!(feature = "diagnostics") && !crate::treefind::on() && crate::enabled_by_default("LARP_RT_COUNTS_ON_CARD");
     let own = on_card.then(|| host.uav_buffer(crate::hostmem::Pool::RayTracing, u64::from(dwords) * 4)).flatten();
     tracing::info!(on_card = own.is_some(), "host ray tracing: where the replacements count (LARP_RT_COUNTS_ON_CARD)");
     #[cfg_attr(not(feature = "diagnostics"), allow(unused_variables))]
@@ -325,6 +325,8 @@ fn make_ready() -> Option<Ready> {
             let (counts, data) = host.shared_buffer(crate::hostmem::Pool::RayTracing, u64::from(dwords) * 4)?;
             // SAFETY: the mapping of a buffer of that many bytes.
             unsafe { std::ptr::write_bytes(data, 0, dwords as usize * 4) };
+            // SAFETY: inside that mapping, which `Ready` keeps for the process's life.
+            crate::treefind::made(unsafe { data.cast::<u32>().add(AIM_AT as usize) });
             (counts, data)
         }
     };
@@ -403,7 +405,11 @@ const POSITION_COUNTS: u32 = 16;
 const _: () = assert!(COUNT_DWORDS <= POSITION_COUNTS_AT);
 
 /// Dwords of the counts buffer.
-const COUNTS_DWORDS: u32 = POSITION_COUNTS_AT + POSITION_COUNTS;
+const COUNTS_DWORDS: u32 = AIM_AT + crate::treefind::DWORDS;
+
+/// From here the aim test writes (`shaders/replace/aim.hlsli`, byte 34064; `treefind`).
+const AIM_AT: u32 = POSITION_COUNTS_AT + POSITION_COUNTS;
+const _: () = assert!(AIM_AT * 4 == 34064);
 
 // ---- the pool ----
 
@@ -6367,8 +6373,8 @@ fn record_jobs(
         let out_gpu = table.gpu;
         // SAFETY: an open list, live buffers.
         unsafe {
-            let constants = [job.count, table.live.entries, bias, 0];
-            l.list.SetComputeRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
+            let constants = [job.count, table.live.entries, bias];
+            l.list.SetComputeRoot32BitConstants(0, 3, constants.as_ptr().cast(), 0);
             l.list.SetComputeRootShaderResourceView(1, source - u64::from(bias));
             if bound_table != Some(addresses) {
                 l.list.SetComputeRootShaderResourceView(2, addresses[0]);
@@ -7487,7 +7493,7 @@ struct RootShape {
 const DECODE_ROOT: RootShape = RootShape { constants: 5, srvs: 1, uavs: 1 };
 const POSITIONS_ROOT: RootShape = RootShape { constants: 4, srvs: 1, uavs: 1 };
 /// [`INSTANCES`]: the copies' offsets beside the table (t2), the instance array (u2).
-const INSTANCES_ROOT: RootShape = RootShape { constants: 4, srvs: 3, uavs: 3 };
+const INSTANCES_ROOT: RootShape = RootShape { constants: 3, srvs: 3, uavs: 3 };
 const TRIANGLES_ROOT: RootShape = RootShape { constants: 16, srvs: 3, uavs: 1 };
 const COPY_ROOT: RootShape = RootShape { constants: 4, srvs: 0, uavs: 1 };
 
@@ -7667,7 +7673,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 /// offset of the entry's copy or [`NONE`]; instance i's goes to dword i of the instance array
 /// (u2), [`NONE`] for an instance that names no bottom level or one with no host structure.
 const INSTANCES: &str = r"
-cbuffer C : register(b0) { uint count; uint entries; uint bias; uint unused; };
+cbuffer C : register(b0) { uint count; uint entries; uint bias; };
 ByteAddressBuffer src : register(t0);
 ByteAddressBuffer table : register(t1);
 RWByteAddressBuffer outb : register(u0);

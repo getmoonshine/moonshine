@@ -443,6 +443,9 @@ options! {
             "Traces a reflection for every pixel and lets Ray Reconstruction clean them. Sharper reflections, most of all \
              on water and wet roads. Costs some FPS. Applies after a restart.")
             .when(|v| v("ray_reconstruction") > 0.0),
+        "crisp_reflections" => row("Crisp reflections",
+            "Ray Reconstruction blurs what shiny surfaces reflect less. Can bring some grain.")
+            .when(|v| v("ray_reconstruction") > 0.0),
     }
     SMOOTHNESS("Smoothness and response") {
         "frame_generation" => row("Frame generation",
@@ -471,6 +474,8 @@ options! {
         "anisotropic_filtering" => row("16x anisotropic filtering",
             "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the game's own, lower levels. Applies \
              after a restart, which prepares some shaders again."),
+        "sharper_textures" => row("Sharper textures",
+            "Loads finer textures under DLSS, FSR or XeSS, also when you drive fast. Takes VRAM, so not for full cards."),
         "full_reflections" => row("Full-detail reflections",
             "Reflections in water and glass look sharper. Costs some FPS. Applies after a restart."),
         "draw_scale" => row("Draw distance",
@@ -599,7 +604,7 @@ options! {
     SHADOWS("Shadows and ray tracing") {
         "directional_shadow_quality" => row("Sun shadows", "Quality of the sun's shadows."),
         "local_shadow_quality" => row("Local light shadows", "Quality of shadows cast by nearby lights."),
-        "rt_directional_shadows" => row("Ray-traced sun shadows", "Quality of ray-traced shadows cast by the sun."),
+        "rt_directional_shadows" => row("Ray-traced sun shadows", "Quality of ray-traced shadows cast by the sun. The leaves in tree shadows are made up: for rays the game has only a simple shape of a tree."),
         "rt_local_shadows" => row("Ray-traced local shadows", "Quality of ray-traced shadows cast by nearby lights."),
         "rt_lod_light_shadows" => row("Ray-traced distant lights",
             "Uses ray tracing for shadows cast by distant lights."),

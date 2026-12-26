@@ -48,6 +48,16 @@ export const settingCopy: Record<string, SettingCopy> = {
     impact: { GPU: 3, VRAM: 1 },
     tag: 'Beta',
   },
+  crisp_reflections: {
+    label: 'Crisp reflections',
+    description: 'Ray Reconstruction blurs what shiny surfaces reflect less. Can bring some grain.',
+    tag: 'Beta',
+  },
+  sharper_textures: {
+    label: 'Sharper textures',
+    description: 'Loads finer textures under DLSS, FSR or XeSS, also when you drive fast. On a card with 8 GB it can stutter.',
+    impact: { VRAM: 3 },
+  },
   frame_generation: {
     label: 'Frame generation',
     description:
@@ -139,7 +149,7 @@ export const settingCopy: Record<string, SettingCopy> = {
   lens_flare: { label: 'Lens flare', description: 'Flares from the sun and bright lamps.' },
   calm_shadows: {
     label: 'Smooth moving shadows',
-    description: 'Takes the grain out of the soft shadow under moving cars and people. DLSS, FSR and XeSS show it, the consoles blur it.',
+    description: 'Takes the flicker out of the soft shadow under moving cars and people.',
   },
   heat_haze: { label: 'Heat haze', description: 'Shimmer above hot roads and engines.', impact: { GPU: 1 } },
   neural_rendering: {

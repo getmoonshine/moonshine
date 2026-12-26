@@ -124,7 +124,8 @@ html[dir='rtl'] .app-frame > .rail { padding: 0 28px 0 136px; }
 .home-head h1 { margin: 0; font: 650 30px/1.15 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .home-head p { flex: 1; margin: 0; font-size: 14.5px; color: var(--fg-muted); }
 .home-head .btn { align-self: center; }
-.home-head .btn[hidden] { display: none; }
+.home-head .btn[hidden], .boost .btn[hidden], #vram-free[hidden] { display: none; }
+.boost .btn { flex: none; }
 .first-start { margin: -6px 0 16px; padding: 12px 18px; border-radius: var(--r); background: var(--panel); font-size: 14px; line-height: 1.45; }
 .first-start:empty { display: none; }
 .presets { flex: 1; display: grid; min-height: 0; grid-template: minmax(168px, 1fr) / repeat(4, minmax(0, 1fr)); gap: 12px; }

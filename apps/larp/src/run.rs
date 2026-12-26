@@ -9,6 +9,8 @@ use crate::{Console, Unimplemented};
 
 #[path = "gi_ultra.rs"]
 mod gi_ultra;
+#[path = "finer.rs"]
+mod finer;
 mod legacy;
 
 fn preserve_zero_title_data(data_root: &Path, title_id: u32) {
@@ -397,6 +399,8 @@ pub fn run(
     // SAFETY: as above; no shader is translated before the title makes its first.
     unsafe { gi_ultra::raw_reflections(&hash, image.base(), rr_at_start) };
     gi_ultra::say_grid(&hash, image.base());
+    // SAFETY: this image is mapped for the original hash, before any title thread starts.
+    unsafe { finer::install(&hash, image.base()) };
     crate::hooks::letterbox(&hash, image.base(), image.info().size_of_image as usize);
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::install_instance_list_guard(&hash, image.base(), image.info().size_of_image as usize);

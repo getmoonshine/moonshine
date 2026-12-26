@@ -18,6 +18,54 @@ pub async fn gpu_memory() -> Reply<Vec<Holder>> {
         .map_err(|error| error.to_string())?
 }
 
+/// What Windows' desktop held before and after, in MB.
+#[derive(Serialize)]
+pub struct Freed {
+    before: u64,
+    after: u64,
+}
+
+/// Starts Windows' desktop (dwm.exe) anew, which lets go of the VRAM it lost track of. Windows itself brings it back. One
+/// Windows prompt; the screen is black for a moment. Not while the game runs. The card itself is never touched.
+#[tauri::command]
+pub async fn free_desktop_vram() -> Reply<Freed> {
+    tauri::async_runtime::spawn_blocking(|| crate::reply(free()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// The desktop of this sign-in only. Ends without fault only if another one took its place.
+#[cfg_attr(not(windows), allow(dead_code))]
+const NEW_DESKTOP: &str = "$mine = (Get-Process -Id $PID).SessionId; \
+    function now { Get-Process -Name dwm -ErrorAction SilentlyContinue | Where-Object SessionId -eq $mine }; \
+    $old = (now).Id; if (-not $old) { exit 2 }; \
+    Stop-Process -Id $old -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500; \
+    if ((now).Id -eq $old) { taskkill.exe /F /PID $old | Out-Null }; \
+    foreach ($i in 1..40) { $new = (now).Id; if ($new -and $new -ne $old) { exit 0 }; Start-Sleep -Milliseconds 250 }; exit 3";
+
+#[cfg(not(windows))]
+fn free() -> anyhow::Result<Freed> {
+    anyhow::bail!("Only on Windows")
+}
+
+#[cfg(windows)]
+fn free() -> anyhow::Result<Freed> {
+    use std::{sync::Mutex, time::{Duration, Instant}};
+    // Windows signs one out if its desktop goes again and again.
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    anyhow::ensure!(last.is_none_or(|at| at.elapsed() > Duration::from_secs(120)), "This was just done. Wait two minutes before you do it again.");
+    let game = |name: &String| matches!(name.to_ascii_lowercase().as_str(), "moonshine-core.exe" | "vodka.exe" | "larp.exe");
+    anyhow::ensure!(!names()?.values().any(game), "Close the game first.");
+    let held = || Ok::<_, anyhow::Error>(read()?.iter().find(|h| h.name.eq_ignore_ascii_case("dwm.exe")).map_or(0, |h| h.mb));
+    let before = held()?;
+    crate::platform::checks::elevated_powershell(NEW_DESKTOP)?;
+    *last = Some(Instant::now());
+    // It takes back what it needs for the windows that are open.
+    std::thread::sleep(Duration::from_secs(3));
+    Ok(Freed { before, after: held()? })
+}
+
 /// The programs that hold the most, for the log.
 #[cfg(windows)]
 pub(crate) fn largest(most: usize) -> String {
@@ -130,6 +178,14 @@ fn names() -> anyhow::Result<std::collections::HashMap<u32, String>> {
         let _ = CloseHandle(snapshot);
     }
     Ok(names)
+}
+
+#[test]
+fn only_the_desktop_is_started_anew() {
+    for never in ["Disable-PnpDevice", "Enable-PnpDevice", "\"", "-Name dwm -Force"] {
+        assert!(!NEW_DESKTOP.contains(never), "{never}");
+    }
+    assert!(NEW_DESKTOP.contains("SessionId -eq $mine") && !NEW_DESKTOP.contains('\n'));
 }
 
 #[test]

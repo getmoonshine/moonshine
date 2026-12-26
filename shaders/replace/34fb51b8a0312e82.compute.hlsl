@@ -161,6 +161,11 @@ static const int2 AROUND[12] = {
     int2( 3, -3), int2( 3, 3), int2(-3, 3), int2(-3, -3),
     int2( 5, 0), int2( 0, 5), int2(-5, 0), int2( 0, -5)
 };
+// A shadow goes with what throws it. Where something moves over a surface, this many frames are kept all the same: not
+// from where the pixel was, but from where its shadow was, and no farther from this frame's than the pixels around are
+// from each other (in deviations of theirs).
+static const float KEPT_FRAMES = 5.0f;
+static const float KEPT_NEAR = 1.0f;
 static const float AROUND_WEIGHT[3] = { 0.8f, 0.5f, 0.35f };
 
 // The light of the pixels around as a plane over the tilt of their normals from this pixel's (0, 0): sums of weight,
@@ -225,6 +230,44 @@ float3 light_here(Tilts s)
     float3 sv = (c.x * cv - c.z * cu) * d;
     return clamp(y - su * t.x - sv * t.y, 0.0f, 2.0f * y);
 }
+
+float3 view_ray(float2 uv, float4 cam8, float4 cam24, float3 cam40)
+{
+    float2 ndc = float2(mad(uv.x, 2.0f, -1.0f), mad(uv.y, -2.0f, 1.0f));
+    return float3(
+        mad(cam8.z,  ndc.x, mad(cam8.w,  ndc.y, cam24.x)),
+        mad(cam24.y, ndc.x, mad(cam24.z, ndc.y, cam24.w)),
+        mad(cam40.x, ndc.x, mad(cam40.y, ndc.y, cam40.z)));
+}
+
+// Where a place was on the screen of the frame before, and how far away.
+float3 uv_before(float3 at)
+{
+    float3 c = at.x * asfloat(cbPrevVP_d[26].xyw) + at.y * asfloat(cbPrevVP_d[27].xyw) + at.z * asfloat(cbPrevVP_d[28].xyw) + asfloat(cbPrevVP_d[29].xyw);
+    return float3(float2(0.5f, -0.5f) * (c.xy / c.z) + 0.5f, c.z);
+}
+
+// How far the brightness of the pixels around is from its mean, mostly.
+float deviation(Tilts s)
+{
+    float k = 1.0f / max(s.w, 9.99999975e-06f);
+    float mean = dot(s.y, LUMA_WEIGHTS) * k;
+    return sqrt(max(0.0f, s.yy * k - mean * mean));
+}
+
+// The light of the frames before, no farther from this frame's than the pixels around are from each other.
+float3 held_near(float3 was, float3 now, float dev)
+{
+    float far = abs(dot(was - now, LUMA_WEIGHTS));
+    return now + (was - now) * min(1.0f, (KEPT_NEAR * dev + 0.00100000005f) / max(far, 9.99999975e-06f));
+}
+
+// Where to look for what moves: around, more of it above, in metres.
+static const float2 MOVERS[12] = {
+    float2(0.0f, -0.35f), float2(0.45f, -0.2f), float2(-0.45f, -0.2f), float2(0.0f, 0.4f),
+    float2(0.0f, -0.9f), float2(0.8f, -0.6f), float2(-0.8f, -0.6f), float2(1.0f, 0.1f), float2(-1.0f, 0.1f),
+    float2(0.0f, -1.5f), float2(1.3f, -0.8f), float2(-1.3f, -0.8f)
+};
 
 [WaveSize(32)]
 [numthreads(8, 4, 1)]
@@ -349,6 +392,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
     int    meanOf = 1;
     bool   hasHistory = false;
     float3 histDiff = 0.0f;
+    float  keep = 0.0f;
+    float4 travelW = 0.0f;
+    float2 travelUV = 0.0f;
     float  negMaxPrevDepth = asfloat(0x80000000u);
     float  prevExp = 0.0f;
     bool4  prevProbe = true;
@@ -509,8 +555,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
     // 5b. Moonshine: the soft shadow right under things is eight depth samples for every second pixel, another eight each
     // frame, and the mean of sixteen frames makes it smooth. Where it changes (`halfDepthAoTex`, the title's dilated mask
     // of that) and near what moves, the title keeps as good as no frames, so that the shadow follows at once: under a
-    // moving car every pixel shows its own eight samples. The title's upscaler blurs that; DLSS and FSR keep it as detail,
-    // a grain. There the light is the mean of pixels around, on the same surface, in place of the frames that are missing.
+    // moving car every pixel shows its own eight samples. DLSS and FSR keep that as detail, a grain, and the title's
+    // own upscaler shows it too. There the light is the mean of pixels around, on the same surface, and of the frames before
+    // where the shadow was then.
     uint  giFlags = asuint(giFlagsTex.Load(int3(pix, 0)).y);
     bool  hasSpec = ((giFlags >> 2u) & 1u) != 0u;
     float3 curSpecRaw = 0.0f;
@@ -594,6 +641,107 @@ void main(uint3 dtid : SV_DispatchThreadID)
             curSpecRaw = finite(curSpecRaw) ? lerp(curSpecRaw, here, calm) : here;
         }
         diffOut = curDiff;
+
+        // What moves around here, no farther than a metre and a half: where it was in the frame before, taken that it goes
+        // along this surface (what is as high as the camera does not say). Of what they say the one nearest to the mean, as
+        // a wheel turns.
+        float  perPixel = linearZ * 2.0f * length(float3(cam8.z, cam24.y, cam40.x)) * screenParams.z;
+        float3 found[12];
+        float3 sum = 0.0f;
+        float  sumOf = 0.0f;
+        uint   count = 0u;
+        [loop]
+        for (uint m = 0u; m < 12u; ++m)
+        {
+            float2 to = float2(pix) + 0.5f + MOVERS[m] * min(1.0f / max(perPixel, 9.99999975e-06f), 0.125f * screenParams.y);
+            if (any(to < 0.0f) | any(to > maxCoord))
+            {
+                continue;
+            }
+            float d = depthTex.Load(int3(to, 0)).x;
+            if (d == 0.0f)
+            {
+                continue;
+            }
+            float2 toUV = (floor(to) + 0.5f) * screenParams.zw;
+            float  toZ  = cam8.x / ((cam8.y + 1.0f) - d);
+            float3 at   = toZ * view_ray(toUV, cam8, cam24, cam40);
+            float  says = saturate(1.33333337f * (dot(at, N) / toPlane - 0.25f));
+            if (abs(toZ - linearZ) > 4.0f | says <= 0.0f)
+            {
+                continue;
+            }
+            float2 way = mad(mvScale, mvTex.Load(int3(to, 0)).xy, toUV) - uv_before(at).xy;
+            if (dot(way * screenParams.xy, way * screenParams.xy) > 0.0625f)
+            {
+                float3 ray = view_ray(toUV + way, cam8, cam24, cam40);
+                float3 was = ray * (dot(at, N) / dot(ray, N)) - at;
+                // (Two metres in a frame is 430 km/h at 60.)
+                if (finite(was) && dot(was, was) < 4.0f)
+                {
+                    found[count++] = was;
+                    sum += says * was;
+                    sumOf += says;
+                }
+            }
+        }
+        if (count != 0u && enableReproj != 0u)
+        {
+            sum /= sumOf;
+            float3 went = found[0];
+            for (uint m = 1u; m < count; ++m)
+            {
+                float3 a = found[m] - sum;
+                float3 b = went - sum;
+                went = select(dot(a, a) < dot(b, b), found[m], went);
+            }
+            // The frame before there, where it is this same plane.
+            float3 there  = uv_before(pos + went);
+            float2 wasPix = mad(screenParams.xy, prevUV + (there.xy - uv_before(pos).xy), -0.5f);
+            travelUV = (floor(wasPix) + 1.0f) * screenParams.zw;
+            if (all(wasPix >= 0.0f) & all(wasPix < maxCoord))
+            {
+                float  wasZ = abs(there.z);
+                float4 zs   = prevDepthTex.GatherRed(s0, travelUV);
+                uint4  mt   = asuint(prevMetaTex.GatherRed(s0, travelUV));
+                float2 fr   = frac(wasPix);
+                float2 of   = 1.0f - fr;
+                float4 near = saturate(2.0f - 100.0f * abs(abs(zs) - wasZ) / max(wasZ, 9.99999975e-06f));
+                travelW = select((mt >> 6u) == 0u & zs != 0.0f, near, 0.0f) * float4(of.x * fr.y, fr.x * fr.y, fr.x * of.y, of.x * of.y);
+                float all4 = dot(travelW, 1.0f);
+                if (all4 > 0.25f)
+                {
+                    travelW /= all4;
+                    keep = calm * (1.0f - 1.0f / KEPT_FRAMES);
+                    prevExp = asfloat(prevExpBuf.Load(srv_bias(2u)));
+                    float3 was = weighted_gather_rgb(travelW, prevDiffTex.GatherRed(s1, travelUV), prevDiffTex.GatherGreen(s1, travelUV),
+                        prevDiffTex.GatherBlue(s1, travelUV)) * prevExp;
+                    if (finite(was))
+                    {
+                        float3 now = select(curDiff > 1.0f, sqrt(curDiff), curDiff);
+                        was = held_near(select(was > 1.0f, sqrt(was), was), now, deviation(diff));
+                        // The title's own few frames go in after this.
+                        now = lerp(now, was, keep);
+                        curDiff = select(now > 1.0f, now * now, now);
+                        diffOut = curDiff;
+                    }
+                    // (Below 0: that pixel had the probes' reflection too.)
+                    float4 sw = select(zs < 0.0f, travelW, 0.0f);
+                    float  s4 = dot(sw, 1.0f);
+                    if (hasSpec && s4 > 0.25f)
+                    {
+                        was = weighted_gather_rgb(sw / s4, prevSpecTex.GatherRed(s1, travelUV), prevSpecTex.GatherGreen(s1, travelUV),
+                            prevSpecTex.GatherBlue(s1, travelUV)) * prevExp;
+                        if (finite(was))
+                        {
+                            float3 now = tonemap_fwd(curSpecRaw, 1.0f);
+                            now = lerp(now, held_near(tonemap_fwd(was, 1.0f), now, deviation(spec)), keep);
+                            curSpecRaw = now / max(1.0f - dot(now, LUMA_WEIGHTS), 0.00100000005f);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (hasHistory)

@@ -20,6 +20,8 @@ type Holder = { name: string; mb: number }
 let holders: Holder[] | undefined
 let holdersError = ''
 let reading = false
+let freeing = false
+let freed = ''
 
 export async function readHolders(): Promise<void> {
   if (reading) return
@@ -68,12 +70,47 @@ export function biggestOther(): Holder | undefined {
 /** Windows' desktop (dwm.exe) keeps VRAM it lost track of, more each time a game fills the card, until it starts anew. */
 export function swollenDesktop(): string {
   const mb = holders?.find(h => /^dwm\.exe$/i.test(h.name))?.mb ?? 0
-  return mb >= 1100 ? t('Windows itself is holding {0} of VRAM, more than it should. Sign out of Windows and back in to free it.', (mb / 1024).toFixed(1) + ' GB') : ''
+  return mb >= 1100 ? t('Windows itself is holding {0} of VRAM, more than it should.', (mb / 1024).toFixed(1) + ' GB') : ''
+}
+
+/** Starts Windows' desktop anew, after a word about what that does. */
+export async function freeDesktop(): Promise<void> {
+  if (freeing || state.process?.active) return
+  const sure = await confirmAction(t('Free the VRAM Windows is holding?'),
+    `<p>${tx('This restarts the Windows desktop. Your screen goes black for a few seconds and comes back.')}</p>
+     <p>${tx('Save your work first. Some open apps can flicker or close, and in rare cases Windows signs you out.')}</p>`, t('Free it'))
+  if (!sure || state.process?.active) return
+  freeing = true
+  drawHolders()
+  window.dispatchEvent(new Event('vram-read'))
+  try {
+    const { before, after } = await invoke<{ before: number; after: number }>('free_desktop_vram')
+    const gb = (mb: number) => (mb / 1024).toFixed(1) + ' GB'
+    freed = before - after >= 50 ? t('Freed {0} of VRAM. Windows now holds {1}.', gb(before - after), gb(after))
+      : t('That freed next to nothing. Sign out of Windows and back in to free it.')
+  } catch (error) {
+    freed = String(error)
+  } finally {
+    freeing = false
+    await readHolders()
+    setTimeout(() => { freed = ''; drawHolders(); window.dispatchEvent(new Event('vram-read')) }, 15000)
+  }
+}
+
+/** What came of it, for a while, or that it is at it. */
+export function freeingLine(): string {
+  return freeing ? t('Restarting the Windows desktop…') : freed
+}
+
+export function canFree(): boolean {
+  return !freeing && !freed && !state.process?.active && Boolean(swollenDesktop())
 }
 
 function drawHolders(): void {
+  const free = el('vram-free')
+  if (free) free.hidden = !canFree()
   const swollen = el('vram-swollen')
-  if (swollen) swollen.textContent = swollenDesktop()
+  if (swollen) swollen.textContent = freeingLine() || swollenDesktop()
   const bar = el('vram-now')
   if (bar) bar.innerHTML = vramBar()
   const list = el('vram-holders')
@@ -122,7 +159,8 @@ function render(): string {
       <section class="panel engine-vram"><header><h2>${tx('VRAM right now')}</h2><p>${esc(compactGpuName(state.hardware?.gpu))}</p></header>
         <div id="vram-now">${vramBar()}</div>
         <div id="vram-holders" data-count="6">${topHolders(6)}</div>
-        <p class="quiet" id="vram-swollen">${esc(swollenDesktop())}</p>
+        <p class="quiet" id="vram-swollen" role="status">${esc(freeingLine() || swollenDesktop())}</p>
+        <button type="button" class="btn sm" id="vram-free" data-action="vram-free"${canFree() ? '' : ' hidden'}>${tx('Free it now')}</button>
         <p class="quiet">${tx('Closing the big ones before you play frees that much for the game.')}</p>
         <button type="button" class="btn sm" data-action="vram-refresh">${icons.refresh}${tx('Refresh')}</button>
       </section>

@@ -125,6 +125,21 @@ pub fn status() -> String {
     }
 }
 
+/// Moonshine: Ray Reconstruction blurs what a surface reflects by the roughness it is told. With this it is told less than
+/// there is for what is shiny (`convert::told`), and keeps more of it, some grain too. Nothing else sees it.
+static CRISP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From the next frame on.
+pub fn ask_crisp(on: bool) {
+    if CRISP.swap(on, Relaxed) != on {
+        tracing::info!(on, "Ray Reconstruction: crisp reflections (crisp_reflections)");
+    }
+}
+
+pub(crate) fn crisp() -> bool {
+    CRISP.load(Relaxed)
+}
+
 const PRESET_E: u32 = 5;
 const PRESET_F: u32 = 6;
 const PRESET_F_MIN_DRIVER: u32 = 58000;
@@ -458,7 +473,6 @@ pub(crate) fn switching(by_rr: bool) -> bool {
 
 pub(crate) fn took(by_rr: bool, render: [u32; 2]) {
     raw::took(by_rr, render);
-    crate::grain::took(by_rr);
     let want = if by_rr { 2 } else { 1 };
     let before = LAST_TAKEN.swap(want, Relaxed);
     if before != 0 && before != want {

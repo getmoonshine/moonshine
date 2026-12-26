@@ -2,7 +2,8 @@
 //!
 //! Two values of Windows' graphics memory manager, undocumented, hold back a share of the card each. With 5 and 3 (percent)
 //! they are what Hoptimode calls "Balanced". On an RTX 5060 the limit went from 7,127 to 7,263 MB with that or "Aggressive"
-//! (3 and 2): which of them was in effect is not known yet. Reviewed and undone
+//! (3 and 2). It was these: of the 7,895 MB Windows counts, less 8 percent is 7,263, and its own 10 and 5, no more than 512
+//! and 256 MB, leave 7,127. Reviewed and undone
 //! like the pagefile: a preview, one Windows prompt, a restore point first, and a look at the result after. A restart
 //! brings it in.
 

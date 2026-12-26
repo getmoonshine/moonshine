@@ -102,6 +102,12 @@ pub enum Target {
     /// Whether Ray Reconstruction gets the title's reflections as its rays found them, one for
     /// every pixel (`apps/larp`, `gi_ultra`; `larp_gpu::rr::raw`): 0 the title cleans them, 1 raw.
     RawReflections,
+    /// Whether Ray Reconstruction is told that shiny surfaces are smoother than they are, so that it keeps more of what
+    /// they reflect (`larp_gpu::rr::crisp`): 0 as they are, 1 smoother.
+    CrispReflections,
+    /// Whether textures are loaded for the size of the screen and not of what is drawn, at any speed (`apps/larp`, `finer`):
+    /// 0 as the title does, 1 finer.
+    SharperTextures,
     /// The title's first-person camera: 0 off, 1 on.
     FirstPerson,
     /// Horizontal field of view in whole degrees at 16:9. Default leaves the camera alone.
@@ -192,6 +198,8 @@ impl Target {
             Target::AnisotropicFiltering => Some("on"),
             Target::FullReflections => Some("off"),
             Target::RawReflections => Some("off"),
+            Target::CrispReflections => Some("off"),
+            Target::SharperTextures => Some("off"),
             Target::FirstPerson => Some("off"),
             Target::FirstPersonFov => Some("game"),
             Target::Controller(ControllerOption::Connection) => Some("auto"),
@@ -274,6 +282,8 @@ impl Target {
             | Target::AnisotropicFiltering
             | Target::FullReflections
             | Target::RawReflections
+            | Target::CrispReflections
+            | Target::SharperTextures
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)
@@ -1156,6 +1166,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_RAW_REFLECTIONS"),
     },
     Setting {
+        key: "crisp_reflections",
+        page: Page::Picture,
+        label: "Crisp reflections",
+        about: "Tells Ray Reconstruction that shiny surfaces are smoother than they are, so it blurs what they reflect less. Can bring some grain. Only with Ray Reconstruction.",
+        target: Target::CrispReflections,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_CRISP_REFLECTIONS"),
+    },
+    Setting {
         key: "neural_rendering",
         page: Page::Picture,
         label: "Neural Rendering (DLSS 5)",
@@ -1336,6 +1356,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_ANISO_16"),
     },
     Setting {
+        key: "sharper_textures",
+        page: Page::Picture,
+        label: "Sharper textures",
+        about: "Loads finer textures than the title would under an upscaler, and does not hold them back at high speed. Takes video memory. Game build 1.0.2.1 only.",
+        target: Target::SharperTextures,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_SHARPER_TEXTURES"),
+    },
+    Setting {
         key: "full_reflections",
         page: Page::Picture,
         label: "Full-detail reflections",
@@ -1445,7 +1475,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "calm_shadows",
         page: Page::Picture,
         label: "Smooth moving shadows",
-        about: "Takes the grain out of the soft shadow under moving cars and people, which DLSS, FSR and XeSS show and the consoles blur.",
+        about: "Takes the grain and the flicker out of the soft shadow under moving cars and people. With every upscaler and with Ray Reconstruction.",
         target: Target::ScreenEffect(ScreenEffect::CalmShadows),
         choices: SWITCH,
         when: When::Now,
@@ -1728,7 +1758,7 @@ pub const SETTINGS: &[Setting] = &[
     untested("ped_max_texture_quality", "People texture limit", "Highest texture quality of people.", 0x57c, Kind::I32, QUALITY, When::Now),
     untested("ped_prop_max_texture_quality", "People props texture limit", "Highest texture quality of people's props.", 0x580, Kind::I32, QUALITY, When::Now),
     untested("pom_quality", "Parallax occlusion quality", "Quality of parallax occlusion mapping.", 0x584, Kind::I32, QUALITY, When::Now),
-    untested("rt_directional_shadows", "Ray-traced sun shadows", "Ray-traced shadows of the sun.", 0x588, Kind::I32, QUALITY, When::Now),
+    untested("rt_directional_shadows", "Ray-traced sun shadows", "Ray-traced shadows of the sun. Trees have only a simple shape for rays, so the leaves in their shadows are made up.", 0x588, Kind::I32, QUALITY, When::Now),
     // The scene these are traced in (0x84CEA58) is made once, at the start, with 33 instance lists above Low and
     // one at Low. The title reads the field again at any frame reset (0x5B28110), and between Low and the rest it
     // does not hold: turned up, the passes read past the one list (0x4EAB820); turned down, the bit lists shrink to

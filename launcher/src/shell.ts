@@ -15,7 +15,7 @@ import { updateCrashCard } from './pages/crash-card'
 import { refreshBindings } from './pages/keybinds'
 import { logsPage, renderLogActions, runLogAction } from './pages/logs'
 import { enginePage, engineTabs } from './pages/engine'
-import { clearRuns, performancePage, readHolders } from './pages/performance'
+import { clearRuns, freeDesktop, performancePage, readHolders } from './pages/performance'
 import { homePage, refreshHome } from './pages/home'
 import { benchmarkPage } from './pages/benchmark'
 import { modsPage, refreshMods, runModAction } from './pages/mods'
@@ -835,6 +835,9 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     case 'vram-refresh':
       await readHolders()
+      break
+    case 'vram-free':
+      await freeDesktop()
       break
     case 'runs-clear':
       if (await clearRuns()) renderPane()

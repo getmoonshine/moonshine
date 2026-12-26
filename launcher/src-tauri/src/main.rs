@@ -1071,6 +1071,7 @@ fn main() {
             platform::import_launcher_settings,
             hardware_info,
             gpumem::gpu_memory,
+            gpumem::free_desktop_vram,
             check_path,
             first_run::inspect_game_dir,
             save_config,

@@ -19871,6 +19871,7 @@ impl HostList {
 
     /// Callers deduplicate per list via State::noted_pipelines.
     pub(crate) fn used_pipeline(&self, name: &std::sync::Arc<str>) {
+        crate::treefind::used(name);
         self.mark_dirty(DIRTY_PIPELINES);
         self.record.session().used_pipeline(name);
     }

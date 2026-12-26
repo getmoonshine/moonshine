@@ -179,7 +179,7 @@ test('Auto preserves the multiplier on NVIDIA and unknown GPUs, and valid choice
 test('Raw reflections can be changed only on NVIDIA with DLSS and Ray Reconstruction on', () => {
   const dim = (gpu, values) =>
     Object.assign(launcher(gpu, values), {
-      config: { launch: {} }, t: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]),
+      config: { launch: {} }, t: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]), renderDimensions: () => '',
     }).getFieldDimState('raw_reflections')
   for (const upscaler of ['default', 'dlss']) {
     assert.ok(!dim(nvidia, { upscaler, ray_reconstruction: 'on' })?.disabled, upscaler)
@@ -595,4 +595,16 @@ test('Neural Rendering live tuning controls expose passes, style, strength, deta
     assert.equal(dim(rtx, { upscaler: 'dlss', neural_rendering: 'on' })(child), false, child)
     assert.equal(dim(rtx, { upscaler: 'off', neural_rendering: 'on' })(child), true, child)
   }
+})
+
+test('Crisp reflections need Ray Reconstruction, and raw ones no more pixels than one trace takes', () => {
+  const dim = (key, values, size = '1707x960') =>
+    Object.assign(launcher(nvidia, { upscaler: 'dlss', ray_reconstruction: 'on', ...values }), {
+      config: { launch: {} }, t: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]), renderDimensions: () => size,
+    }).getFieldDimState(key)
+  assert.ok(!dim('crisp_reflections', {})?.disabled)
+  assert.match(dim('crisp_reflections', { ray_reconstruction: 'off' }).offHint, /Turn on .*Ray Reconstruction.* first/)
+  assert.ok(!dim('raw_reflections', {}, '2560x1440')?.disabled, '4K at Quality')
+  assert.ok(!dim('raw_reflections', {}, '')?.disabled, 'a size that is not known')
+  assert.match(dim('raw_reflections', {}, '2957x1663').offHint, /Too many pixels/, '4K at Ultra quality')
 })

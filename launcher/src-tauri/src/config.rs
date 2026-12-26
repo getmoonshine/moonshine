@@ -250,6 +250,7 @@ pub(crate) const ENGINE_RULES: &[&str] = &[
     "LARP_PROVEN", "LARP_TEXTURE_HELP", "LARP_GAME_SPIN", "LARP_GAME_MARKS", "LARP_WORKER_ORDER", "LARP_STEADY_CULL", "LARP_LOAD_GUARDS", "LARP_BIG_SHARP", "LARP_HERD", "LARP_SMALL_CONDITIONS", "LARP_CLEAR_CARS", "LARP_LEAN_DRAWS",
     // (The launcher's own: what it does before the game starts.)
     "LARP_CLEAN_START",
+    "LARP_LEAFY_SHADOWS",
 ];
 /// Options that have proven themselves on this PC and are on unless turned off. The engine takes them only when asked for,
 /// so they are asked for (`1`), or not (`0`).
@@ -258,7 +259,7 @@ pub(crate) const ENGINE_ADOPTED: &[&str] = &[
     "LARP_GAME_HALVES", "LARP_IDLE_TARGETS", "LARP_CARD_PACE",
 ];
 /// Off until the player turns them on. (`LARP_BOOST` is Home's switch.)
-pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_CHANGED_TURNS", "LARP_AMER_TURNS", "LARP_GUARDS", "LARP_LOOK", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
+pub(crate) const ENGINE_OPTIONS: &[&str] = &["LARP_DRIVE_BENCH", "LARP_RAIN_NOW", "LARP_CHANGED_TURNS", "LARP_AMER_TURNS", "LARP_GUARDS", "LARP_LOOK", "LARP_TREE_FIND", "LARP_CARD_TIMES", "LARP_COLLECT", "LARP_LOCK_30", "LARP_DLSS_STABILISE", "LARP_BOOST"];
 pub(crate) const PREPARE_MODES: &[&str] = &["full", "balanced", "fast"];
 pub(crate) const MIN_MEMORY_BUDGET_MB: u64 = 512;
 pub(crate) const MAX_BUDGET_MB: u64 = u64::MAX >> 20;

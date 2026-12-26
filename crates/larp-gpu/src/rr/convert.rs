@@ -137,6 +137,12 @@ float3 EnvBRDFApprox2(float3 SpecularColor, float alpha, float NoV) {
     return mad(SpecularColor, max(0, scale), max(0, bias));
 }
 
+// The roughness Ray Reconstruction is told. Flag 14 (crisp reflections): half of it for what is as good as a mirror, all of it
+// from 0.6 on.
+float told(float roughness) {
+    return (flags & 16384u) != 0u ? roughness * lerp(0.5, 1.0, smoothstep(0.15, 0.6, roughness)) : roughness;
+}
+
 float3 view_ray(uint2 pixel) {
     float2 ndc = float2(((float)pixel.x + 0.5) / width * 2.0 - 1.0, 1.0 - ((float)pixel.y + 0.5) / height * 2.0);
     return normalize(ndc.x / scale_x * right + ndc.y / scale_y * up - back);
@@ -279,7 +285,7 @@ void scene(uint3 id) {
 #endif
     albedo_out[id.xy] = float4(albedo, 1.0);
     specular_out[id.xy] = float4(specular, 1.0);
-    normals_out[id.xy] = float4(n, roughness);
+    normals_out[id.xy] = float4(n, told(roughness));
 }
 
 // Where water is in front of what the G-buffer holds, its own surface goes to the guides: Ray
@@ -301,7 +307,7 @@ void water(uint2 pixel) {
     float n_dot_v = camera != 0 ? saturate(dot(n, -view_ray(pixel))) : nov;
     albedo_out[pixel] = float4(0.0, 0.0, 0.0, 1.0);
     specular_out[pixel] = float4(EnvBRDFApprox2(float3(0.02, 0.02, 0.02), roughness * roughness, n_dot_v), 1.0);
-    normals_out[pixel] = float4(n, roughness);
+    normals_out[pixel] = float4(n, told(roughness));
     if ((flags & 1u) != 0u) {
         // Not that of the ground's reflections.
         hit_out[pixel] = (flags & 32u) != 0u ? water_reflected(pixel) : 0.0;
@@ -935,6 +941,9 @@ impl Has {
     }
 }
 
+/// Beyond what [`Has::flags`] sets: the shader's `told`.
+const CRISP: u32 = 1 << 14;
+
 fn constants(render: [u32; 2], view: Option<super::View>, has: Has) -> [u32; CONSTANTS as usize] {
     let camera = view.filter(|v| v.scale[0] > 0.0 && v.scale[1] > 0.0);
     let mut words = [0; CONSTANTS as usize];
@@ -1076,6 +1085,7 @@ pub(super) fn record(
     };
     let writes: SmallVec<[&ID3D12Resource; 6]> = present.into_iter().flatten().chain(&outputs.color).collect();
     let mut words = constants(render, view, has);
+    words[15] |= u32::from(super::crisp()) * CRISP;
     if let Some((_, planes)) = hit.and_then(|h| h.mirror.as_ref()) {
         words[16..19].copy_from_slice(&planes.map(f32::to_bits));
     }
@@ -1208,6 +1218,10 @@ mod tests {
             assert_eq!(flags_of(all), flags + 17 + 32 + (3 << 6) + (7 << 8) + (2 << 11) + 8192);
         }
         assert_eq!(Has { water: Some(0), ..Has::default() }.flags(), 16);
+        let all = Has { hit: Some(7), reactive: true, masks: [true; 2], water: Some(3), water_hit: Some(3), color: true };
+        assert_eq!(all.flags() & CRISP, 0);
+        assert!(SOURCE.contains(&format!("(flags & {CRISP}u) != 0u ? roughness * lerp(0.5, 1.0")));
+        assert_eq!(SOURCE.matches("told(roughness));").count(), 2, "the scene and the water");
     }
 
     /// Waits for the pass, which is made on a thread of its own.

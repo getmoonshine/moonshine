@@ -9,7 +9,7 @@ import { state } from '../state'
 import { esc } from '../ui'
 import { type Page } from '../views'
 import { isOff } from './engine'
-import { biggestOther, readHolders, swollenDesktop } from './performance'
+import { biggestOther, canFree, freeingLine, readHolders, swollenDesktop } from './performance'
 import { playHeading } from './play'
 
 function heading(): string {
@@ -85,7 +85,7 @@ export function boostRate(): number | undefined {
 }
 
 function boostLine(): string {
-  const swollen = state.process?.active ? '' : swollenDesktop()
+  const swollen = state.process?.active ? '' : freeingLine() || swollenDesktop()
   if (swollen) return swollen
   if (!boosted()) return t('Holds a steady frame rate when things get heavy')
   const rate = boostRate()
@@ -96,6 +96,7 @@ function boostLine(): string {
 
 function boost(): string {
   return `<label class="boost"><span class="boost-text"><strong>${tx('Boost')}</strong><small id="home-boost-line">${esc(boostLine())}</small></span>
+    <button type="button" class="btn sm" id="home-free" data-action="vram-free"${canFree() ? '' : ' hidden'}>${tx('Free it now')}</button>
     <span class="switch"><input type="checkbox" id="home-boost" data-engine="LARP_BOOST"${boosted() ? ' checked' : ''}><span class="switch-track"></span></span></label>`
 }
 
@@ -149,6 +150,8 @@ export function refreshHome(): void {
   set('home-title', heading())
   set('home-card', compactGpuName(state.hardware?.gpu))
   set('home-boost-line', boostLine())
+  const free = el('home-free')
+  if (free) free.hidden = !canFree()
   set('home-first', firstStart())
   const toggle = el<HTMLInputElement>('home-boost')
   if (toggle && toggle.checked !== boosted()) toggle.checked = boosted()

@@ -1,4 +1,4 @@
-# Moonshine 4.88
+# Moonshine 4.94
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -18,6 +18,51 @@ Both are from Jaxe 2026.12.24.2 (GPL-3.0-or-later, github.com/JaxeMaster/Jaxe), 
   second build of `6d7fe7745ab9c6d8` (`shader-replace/radeon-rays`), in which a ray from or to nowhere, or without a direction, is a miss. Other cards use the plain one, byte for byte.
 - **Radeon safe mode** (off; Settings, Game, Fixes; `LARP_RADEON_SAFE=1`). Leaves out four draws that Radeon cards were seen to stop at or to draw wrongly
   (`vendor.rs`, `RADEON_LEFT_OUT`). The dots of weapon sights go missing with it, so it is for those whose game crashes.
+
+## New in 4.94
+
+- **Trees have leaves in ray-traced sun shadows** (on with Ray-traced sun shadows, for Custom; `shaders/replace/leafy.hlsli`, `shader-replace/leafy`, `LARP_LEAFY_SHADOWS=0` without). The aim test of 4.93 was pointed at a round tree, palms, trunks, poles, a car and houses.
+  The leaves, and only they, have a material of type 3 whose picture is cut off at 0.1; low shrubs too. The game's shadow programs let every piece of type 3 stop the sun, so the simple shape rays have of a tree threw one solid blot. Now such a
+  piece stops the sun only where there is a leaf, and the ray goes on through the gap otherwise. The leaves are made up, at most 40 by 19 cm, thicker and thinner by the twig, and stay with the tree. They are not the ones one sees on it.
+  Only the rays near the camera have it, not those for what is far away. The plain builds of the ten programs are byte for byte what they were. Tried on a stand-in tree, not seen in the game when this was written.
+
+## New in 4.93
+
+- **Aim test** in place of the Tree finder (Engine; not in the public version; `LARP_TREE_FIND=1`, `treefind.rs`, `shaders/replace/aim.hlsli`). The Tree finder said that all that stands still is of one kind for rays: trees, poles and signs. But each piece of each thing has a
+  record of its material, which the game's shadow programs read. So the ten that trace shadows near the camera have a second build, used only with this test, which writes down the record of what throws the shadow in the middle of the screen. The log
+  has it, and which of the sun's shadow programs run. The plain builds of the ten are byte for byte what they were.
+
+## New in 4.92
+
+- **Free it now** (Home and Performance, `gpumem.rs`). When Windows' desktop, dwm.exe, holds 1.1 GB of VRAM or more, one had to sign out of Windows. The button starts the desktop anew after a word about it and one Windows prompt, and says how much came
+  free. Not while the game runs, and once in two minutes at most. After a player freed 2 GB with a script that did this and also turned the graphics card off and on. The card is left alone here: one that does not come back on stays off after a restart.
+
+## New in 4.91
+
+Both are from Darner v2026.12.25.01 (GPL-3.0-or-later), done here in `apps/larp/src/finer.rs`. Neither was seen in the game when this was written.
+
+- **Sharper textures** (off; Settings, Graphics, Detail, and F10, for Custom; `sharper_textures`, `LARP_SHARPER_TEXTURES`; changes while the game runs). Under an upscaler the engine loads textures for the smaller picture it draws, and from 100 km/h on
+  it holds back all that would get finer. With this they are loaded for the size of the screen, up to one level finer, at any speed. It takes video memory.
+- **Light in the whole picture with Global illumination on Ultra** (`LARP_LIGHT_PROBES=0` without). A ray names its light probe with 16 bits, and past about 1440p inside there are more probes than that: the lower part of the picture had
+  no light but that of lamps. There the probes are 16 pixels apart in place of 8. Up to 2560x1440 inside nothing changes.
+
+## New in 4.90
+
+- **Crisp reflections** (off; Settings, Graphics, Image quality, and F10, for Custom with DLSS and Ray Reconstruction; `crisp_reflections`, `LARP_CRISP_REFLECTIONS`). Ray Reconstruction blurs what a surface reflects by the roughness it is told.
+  With this it is told less than there is for what is shiny (half for as good as a mirror, all of it from 0.6 on), and keeps more, some grain too. Only its own guide changes. Asked for by a player. Not seen in the game when this was written.
+- **Raw reflections say when they cannot be** (`render.ts`). Past 65,535 x 64 pixels inside (4K at Ultra quality or Native) the engine leaves them off. The launcher let one turn them on all the same.
+- **Tree finder**, a test (Engine; not in the public version; `treefind.rs`, `LARP_TREE_FIND=1`). Ray-traced sun shadows of palms look like cut from paper, on Medium and High. The game's shadow programs for rays test no leaf, and the trees seem to be simple
+  solid shapes in its ray-tracing data. Its shadow maps have the leaves, and the game draws both ways side by side, tile by tile. To leave trees to the maps they must be told from the rest: this hides what rays can hit by its kind, one of eight at a time.
+
+## New in 4.89
+
+- **The shadow under moving cars and people keeps still** (`shaders/replace/34fb51b8a0312e82`, `grain.rs`; "Smooth moving shadows", `LARP_CALM_SHADOWS=0` without). 4.87 took about half of its flicker, and only with DLSS, FSR or XeSS and
+  without Ray Reconstruction. A player still saw it, with the game's own upscaler too, under cars that move and none that stand. It is in the game: near what moves it keeps one frame of light, as a shadow would trail otherwise.
+  - A shadow goes with what throws it. So up to five frames before are now taken from where the shadow was then. The game's motion vectors say how a point of the car went on the screen; taken that it went along the road, that gives its
+    way in the world, and the shadow's is the same. They count where the same surface was there, and stay as near to this frame's light as the pixels around are to each other. The road's soft reflections get the same.
+  - Measured on two scenes of our own, a car that crosses the view and one that comes at it, against 800 to 1,500 rays a pixel: what changes at random from one frame to the next is 79% less than the game's (4.87: 56%), blotches are half.
+    The shadow is a little softer than in 4.87. Switched off, every number is the game's own. The camera stood still in both. It was not seen in the game when this was written.
+  - It works with every upscaler and with Ray Reconstruction now. Only the pixels near what moves cost anything.
 
 ## New in 4.88
 
@@ -465,7 +510,7 @@ begins to wait for jobs while some are queued and workers sleep, the game's own 
 
 `LARP_CLEAN_START` (the launcher's own, new in 4.50, on): before Play starts the game, other programs' idle RAM is moved out of the way, as
 Hoptimode's "Hop now" does (`launcher/src-tauri/src/platform/windows/clean.rs`). (To 4.65 the card was filled for a moment too. That freed next to nothing, and may have fed the
-VRAM Windows' desktop, dwm.exe, never gives back; Home says so once it holds 1.1 GB.) The launcher's log says what it freed. On cards of 8 GB
+VRAM Windows' desktop, dwm.exe, never gives back; Home says so once it holds 1.1 GB, with a button to free it since 4.92.) The launcher's log says what it freed. On cards of 8 GB
 the System page can also raise the share of the card Windows lets one program use (`pcsetup/vram.rs`): reviewed, one prompt, undone from the same place.
 
 `LARP_IDLE_TARGETS` (new in 4.47; the launcher has it on since 4.48, after one clean run on Series X): images the card draws into that nothing has used for 10 seconds get Windows' lowest
