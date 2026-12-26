@@ -76,16 +76,11 @@ const proDetail: Values = {
 }
 
 // What the Pro has that Series X and PS5 do not, by the game's own files (Tex2's datamine, RockstarINTEL's table):
-// everything else is the same on the three. Its sun and local shadow maps are low, as rays do that work.
+// everything else is the same on the three. Not its ray-traced sun and lamp shadows, with the low shadow maps that go
+// with them: here they boil and flicker under cars. The shadows are Series X's; Custom has the rays for who wants them.
 export const proSettings: Values = {
   bvh_quality: 'ultra',
   global_illumination_quality: 'high',
-  rt_directional_shadows: 'high',
-  rt_local_shadows: 'high',
-  rt_lod_light_shadows: 'on',
-  shadow_alpha_shadow_quality: 'high',
-  directional_shadow_quality: 'low',
-  local_shadow_quality: 'low',
   motion_blur_scale: '1.5',
   // (Series X has this too; the VRAM estimate knows a Pro by it.)
   vehicle_max_texture_quality: 'ultra',

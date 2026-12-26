@@ -15,8 +15,8 @@ pub enum Notice {
     Limiter(Limiter),
     /// The system coming up: its letter, "Booting Series S", what it is up to
     /// ([`crate::busy`]) and one bar.
-    /// `first`: everything is being compiled for this card, which takes long and happens once.
-    Boot { system: String, headline: String, busy: Busy, percent: u32, first: bool },
+    /// `first`: everything is being compiled for this card, which takes long; `left` of it is still to do.
+    Boot { system: String, headline: String, busy: Busy, percent: u32, first: bool, left: u64 },
 }
 
 impl Notice {
@@ -31,8 +31,8 @@ impl Notice {
     }
 
     pub fn draw_with_opacity(&self, theme: &Theme, scale: f32, most: f32, opacity: u32) -> Picture {
-        if let Self::Boot { system, headline, busy, percent, first } = self {
-            return boot(system, headline, *busy, *percent, *first, theme, scale);
+        if let Self::Boot { system, headline, busy, percent, first, left } = self {
+            return boot(system, headline, *busy, *percent, *first, *left, theme, scale);
         }
         let layout = self.layout(most);
         let Size { width, height } = layout.size;
@@ -176,7 +176,8 @@ fn limiter(limit: &Limiter, most: f32) -> Layout<'_> {
 const BOOT: Size = Size::new(560.0, 330.0);
 
 /// Solid at any opacity: it stands for the machine, not over the game.
-fn boot(system: &str, headline: &str, busy: Busy, percent: u32, first: bool, t: &Theme, scale: f32) -> Picture {
+#[allow(clippy::too_many_arguments)]
+fn boot(system: &str, headline: &str, busy: Busy, percent: u32, first: bool, left: u64, t: &Theme, scale: f32) -> Picture {
     const TITLE: TextStyle = TextStyle::new(Face::Display, 27.0);
     const BUSY: TextStyle = TextStyle::new(Face::Regular, 11.0);
     const FIGURE: TextStyle = TextStyle::new(Face::Regular, 15.0);
@@ -193,11 +194,13 @@ fn boot(system: &str, headline: &str, busy: Busy, percent: u32, first: bool, t: 
         // (No jokes for half an hour.)
         const NEWS: TextStyle = TextStyle::new(Face::Regular, 14.0);
         centred("Building shaders for your graphics card", 226.0, NEWS, t.fg);
-        centred("The first start can take 30 minutes or more. After that it's quick.", 246.0, BUSY, t.muted);
+        centred("The first starts can take 30 minutes or more. After that it's quick.", 246.0, BUSY, t.muted);
     } else {
         centred(busy.line, 231.0, BUSY, t.bg.mix(t.muted, busy.shade));
     }
-    centred(&format!("{percent}%"), 292.0, FIGURE, t.muted);
+    // (The number moves when the percent does not.)
+    let figure = if first && left > 0 { format!("{percent}%, {left} left") } else { format!("{percent}%") };
+    centred(&figure, 292.0, FIGURE, t.muted);
     c.rounded(BAR, BAR.height / 2.0, t.hover);
     if percent > 0 {
         let width = (BAR.width * percent as f32 / 100.0).max(BAR.height);
@@ -265,7 +268,7 @@ mod tests {
     #[test]
     fn boot_keeps_its_size_and_fills_the_bar() {
         let lit = |percent| {
-            let notice = Notice::Boot { system: "Series S".into(), headline: "Booting Series S".into(), busy: Busy::default(), percent, first: false };
+            let notice = Notice::Boot { system: "Series S".into(), headline: "Booting Series S".into(), busy: Busy::default(), percent, first: false, left: 0 };
             check_picture(&notice, 320.0);
             let picture = notice.draw(&Theme::EMBER, 1.0, 320.0);
             let row = 265 * picture.width as usize;

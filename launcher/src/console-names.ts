@@ -5,7 +5,7 @@ export const consoles = [
   { id: 'series-s', name: 'Series S', inside: '720p', hint: 'What a Series S renders: 720p sharpened to 1080p. The lightest of the four.' },
   { id: 'series-x', name: 'Series X', inside: '1440p', hint: 'What a Series X renders. Four times the pixels of Series S.' },
   { id: 'ps5', name: 'PS5', inside: '1440p', hint: 'The base PS5 looks like Series X, so this is the same picture.' },
-  { id: 'ps5-pro', name: 'PS5 Pro', inside: '1440p', hint: '1440p sharpened to 4K, with ray-traced shadows and better bounced light. For cards with 12 GB or more.' },
+  { id: 'ps5-pro', name: 'PS5 Pro', inside: '1440p', hint: 'The Series X picture with better bounced light and finer ray tracing. For cards with 12 GB or more.' },
 ] as const
 
 /** Each is tuned for a card with this much memory (`pcEdit` in consoles.ts). */

@@ -2309,7 +2309,12 @@ pub fn wait_until_all_made() {
     feeder();
     set_worker_phase(&AT_PHASES, true);
     sync_driver_compiler_priority(true);
+    let mut last_few = LastFew::default();
     while phases_pending(&LISTING, &WAITING) {
+        if last_few.enough(LISTING.load(Ordering::Acquire), WAITING.load(Ordering::Relaxed), Instant::now()) {
+            tracing::warn!(waiting = WAITING.load(Ordering::Relaxed), "pipelines: the last few of the render phases take too long, the game goes on without them");
+            break;
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
     set_worker_phase(&AT_PHASES, false);
@@ -2469,16 +2474,41 @@ fn pipeline_banner_visible(
     hold || (waiting != 0 && at_phases)
 }
 
-/// How far the boot is, in percent. More work can turn up on the way, and
-/// the bar never goes back for it.
+/// How far the boot is, in percent. A little more work turning up on the way does not move the bar back; much does.
+/// The title creates its pipelines in bursts and the list of earlier runs is read meanwhile: with the first few hundred
+/// made before the next thousands were known, a bar that never went back stood at 100% for as long as those took.
 #[derive(Default)]
 struct BootBar(u32);
 
 impl BootBar {
+    const SLACK: u32 = 3;
+
     fn at(&mut self, made: u64, of: u64) -> u32 {
         let now = if of == 0 { 0 } else { (u128::from(made.min(of)) * 100 / u128::from(of)) as u32 };
-        self.0 = self.0.max(now);
-        self.0
+        if now > self.0 || self.0 - now > Self::SLACK {
+            self.0 = now;
+        }
+        // Full is for when nothing is left.
+        if made < of { self.0.min(99) } else { self.0 }
+    }
+}
+
+/// The last few pipelines do not keep the player out: one that never ends (a driver that hangs on it), or the title
+/// creating a few more now and then, held the boot screen up with no end. After so long with only so few left the game
+/// goes on; what still misses is made during play, as any late one is.
+#[derive(Default)]
+struct LastFew(Option<Instant>);
+
+impl LastFew {
+    const FEW: u64 = 64;
+    const LONG: Duration = Duration::from_secs(45);
+
+    fn enough(&mut self, listing: bool, waiting: u64, now: Instant) -> bool {
+        if listing || waiting > Self::FEW {
+            self.0 = None;
+            return false;
+        }
+        now.duration_since(*self.0.get_or_insert(now)) >= Self::LONG
     }
 }
 
@@ -2494,10 +2524,10 @@ pub(super) fn plays_as_console() -> bool {
 }
 
 /// The startup is the boot. Later waits, for the world, are the game loading.
-fn boot_panel(booted: bool, busy: larp_overlay::Busy, percent: u32, first: bool) -> larp_overlay::Notice {
+fn boot_panel(booted: bool, busy: larp_overlay::Busy, percent: u32, first: bool, left: u64) -> larp_overlay::Notice {
     let system = system();
     let headline = if booted { "Loading".into() } else { format!("Booting {system}") };
-    larp_overlay::Notice::Boot { system: system.into(), headline, busy, percent, first: first && !booted }
+    larp_overlay::Notice::Boot { system: system.into(), headline, busy, percent, first: first && !booted, left }
 }
 
 /// Shader translation misses alone cannot identify driver work. A cached
@@ -2539,6 +2569,7 @@ fn progress() {
         let mut empty_since: Option<Instant> = None;
         let mut shown = None;
         let mut bar = BootBar::default();
+        let mut last_few = LastFew::default();
         let mut booted = false;
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_nanos());
         let mut lines = larp_overlay::Lines::new(seed);
@@ -2598,6 +2629,17 @@ fn progress() {
             } else {
                 empty_since = None;
             }
+            if hold && HOLD.load(Ordering::Relaxed) && last_few.enough(LISTING.load(Ordering::Acquire), waiting, Instant::now()) {
+                tracing::warn!(waiting, finished, "pipelines: the last few of the startup take too long, the game goes on without them");
+                end_startup();
+                sync_driver_compiler_priority(false);
+                super::blobs::startup_drained();
+                booted = true;
+                if shown.take().is_some() {
+                    crate::overlay::hide_top();
+                }
+                continue;
+            }
             let at_phases = AT_PHASES.load(Ordering::Relaxed);
             let visible = pipeline_banner_visible(&banner, hide_banner, hold, at_phases, waiting);
             // Listing what to make is part of the way: full only when that is over too.
@@ -2606,10 +2648,10 @@ fn progress() {
             // The lines wait too while nothing shows.
             // A start with everything kept makes none. The first one, or one with a new driver, makes tens of thousands.
             let first = super::blobs::MADE.load(Ordering::Relaxed) >= 200;
-            let state = (booted, percent, if visible { lines.tick() } else { Default::default() }, first);
+            let state = (booted, percent, if visible { lines.tick() } else { Default::default() }, first, if first { waiting } else { 0 });
             if visible && shown != Some(state) {
                 shown = Some(state);
-                crate::overlay::show_progress(boot_panel(booted, state.2, percent, first));
+                crate::overlay::show_progress(boot_panel(booted, state.2, percent, first, state.4));
             } else if !visible && shown.take().is_some() {
                 crate::overlay::hide_top();
             }
@@ -4532,12 +4574,26 @@ mod tests {
     }
 
     #[test]
-    fn the_boot_bar_never_goes_back_and_ends_full() {
+    fn the_boot_bar_is_full_only_when_nothing_is_left() {
         let mut bar = BootBar::default();
-        assert_eq!([(0, 0), (0, 8), (4, 8), (5, 80), (60, 80), (80, 80)].map(|(made, of)| bar.at(made, of)), [0, 0, 50, 50, 75, 100]);
+        // A little more work does not move it back; thousands more after the first few hundred do.
+        assert_eq!([(0, 0), (0, 8), (4, 8), (40, 82), (60, 80), (80, 80)].map(|(made, of)| bar.at(made, of)), [0, 0, 50, 50, 75, 100]);
+        assert_eq!([(80, 81), (500, 50_000), (25_000, 50_000), (49_999, 50_000), (50_000, 50_000)].map(|(made, of)| bar.at(made, of)), [99, 1, 50, 99, 100]);
         assert_eq!(BootBar::default().at(u64::MAX - 1, u64::MAX), 99);
-        let larp_overlay::Notice::Boot { headline, percent: 40, .. } = boot_panel(false, Default::default(), 40, false) else { panic!() };
+        let larp_overlay::Notice::Boot { headline, percent: 40, .. } = boot_panel(false, Default::default(), 40, false, 0) else { panic!() };
         assert!(headline.starts_with("Booting "));
+    }
+
+    #[test]
+    fn the_last_few_do_not_hold_the_boot_for_ever() {
+        let start = Instant::now();
+        let mut few = LastFew::default();
+        let mut at = |second, listing, waiting| few.enough(listing, waiting, start + Duration::from_secs(second));
+        assert!(!at(0, false, 5000) && !at(100, false, 5000), "much is left: as long as it takes");
+        assert!(!at(101, true, 0) && !at(200, true, 0), "what is left is not known yet");
+        assert!(!at(201, false, 3) && !at(230, false, 0) && !at(245, false, 1));
+        assert!(at(246, false, 1), "one that never ends, or one more now and then");
+        assert!(!at(247, false, 900) && !at(248, false, 2), "much more came: from the start again");
     }
 
     #[test]

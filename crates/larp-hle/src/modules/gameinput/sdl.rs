@@ -27,6 +27,7 @@ use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, SyncSender};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -52,6 +53,9 @@ const START_WAIT: Duration = Duration::from_secs(10);
 /// that holds until the next. A speed is sent for this long and sent again
 /// after [`RUMBLE_RESEND`] (SDL then only moves its end), so it holds until
 /// the title changes it, and ends by itself should this thread stop.
+/// Moonshine: with no news from the thread for so long (microseconds), nothing counts as held: a pad or driver that
+/// blocks it (a wireless pad's rumble can) left the stick where it was, and the car kept turning.
+const SILENT_US: u64 = 400_000;
 const RUMBLE_HOLD_MS: u32 = 2000;
 const RUMBLE_RESEND: Duration = Duration::from_secs(1);
 /// A trigger at least this far down (of 32767) counts as down in the edge
@@ -271,6 +275,13 @@ pub(super) struct Shared {
     /// The motor speeds the title asked for last per slot (low, high) that
     /// the thread has not sent yet.
     rumble: Mutex<[Option<Motors>; PADS]>,
+    /// When the thread last read the pads ([`super::now`]).
+    read_at: AtomicU64,
+}
+
+/// A pad as last read `ago` microseconds before now.
+fn held(state: PadState, ago: u64) -> PadState {
+    if ago > SILENT_US { PadState::default() } else { state }
 }
 
 impl Shared {
@@ -305,7 +316,8 @@ impl Source for Sdl {
             return None;
         };
         self.packets.read(slot, pad.changes, pad.down);
-        Some((pad.state, pad.id))
+        let ago = super::now().saturating_sub(self.shared.read_at.load(Ordering::Relaxed));
+        Some((held(pad.state, ago), pad.id))
     }
 
     fn pad_is_playstation(&self, slot: usize) -> bool {
@@ -332,6 +344,7 @@ pub(super) fn start() -> Result<Arc<Shared>, String> {
     let shared = Arc::new(Shared {
         pads: Mutex::new([None; PADS]),
         rumble: Mutex::new([None; PADS]),
+        read_at: AtomicU64::new(super::now()),
     });
     // Unbuffered: a thread that starts after the wait gave up finds no one
     // to tell, and stops SDL.
@@ -339,6 +352,7 @@ pub(super) fn start() -> Result<Arc<Shared>, String> {
     let theirs = shared.clone();
     std::thread::spawn(move || {
         larp_tracy::thread_name("gameinput: sdl");
+        super::ahead_of_the_rest();
         run(ready, &theirs);
     });
     match started.recv_timeout(START_WAIT) {
@@ -584,6 +598,7 @@ impl Thread<'_> {
 
     /// The open pads' states into the snapshot.
     fn read(&mut self) {
+        self.shared.read_at.store(super::now(), Ordering::Relaxed);
         let mut changed = [None; PADS];
         for (slot, pad) in self.pads.iter_mut().enumerate() {
             let Some(pad) = pad else {
@@ -681,6 +696,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stick_is_not_held_by_a_thread_that_no_longer_reads() {
+        let left = PadState { left_x: -1.0, buttons: A, ..Default::default() };
+        assert!(held(left, 0) == left && held(left, 100_000) == left);
+        assert!(held(left, SILENT_US + 1) == PadState::default());
+    }
+
+    #[test]
     fn explicit_native_wins_over_sdl_without_changing_other_modes() {
         use super::super::playstation::Mode;
         for sdl in [false, true] {
@@ -697,6 +719,7 @@ mod tests {
         let shared = Arc::new(Shared {
             pads: Mutex::new([None; PADS]),
             rumble: Mutex::new([None; PADS]),
+            read_at: AtomicU64::new(super::super::now()),
         });
         let idle = Snapshot { id: 7, state: PadState::default(), down: 0, changes: 1, is_playstation: false };
         assert_eq!(shared.prompt_pad(), None);

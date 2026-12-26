@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn default_sizes_at_common_outputs() {
-        let boot = Notice::Boot { system: "Series S".into(), headline: "Booting Series S".into(), busy: Default::default(), percent: 40, first: false };
+        let boot = Notice::Boot { system: "Series S".into(), headline: "Booting Series S".into(), busy: Default::default(), percent: 40, first: false, left: 0 };
         for (output, menu, screen) in [
             ((1920, 1080), (1344, 768), (672, 396)),
             ((2560, 1440), (1792, 1024), (896, 528)),

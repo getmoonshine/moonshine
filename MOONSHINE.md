@@ -1,4 +1,4 @@
-# Moonshine 4.87
+# Moonshine 4.88
 
 A personal fork of [VODKA](https://github.com/skuza-oss/vodka) 0.9.0, which grew out of larp / LarpCity.
 Free software under the GPL-3.0-or-later, like the projects it is built on. `LICENSE`, `third-party` and every
@@ -18,6 +18,18 @@ Both are from Jaxe 2026.12.24.2 (GPL-3.0-or-later, github.com/JaxeMaster/Jaxe), 
   second build of `6d7fe7745ab9c6d8` (`shader-replace/radeon-rays`), in which a ray from or to nowhere, or without a direction, is a miss. Other cards use the plain one, byte for byte.
 - **Radeon safe mode** (off; Settings, Game, Fixes; `LARP_RADEON_SAFE=1`). Leaves out four draws that Radeon cards were seen to stop at or to draw wrongly
   (`vendor.rs`, `RADEON_LEFT_OUT`). The dots of weapon sights go missing with it, so it is for those whose game crashes.
+
+## New in 4.88
+
+- **PS5 Pro and PC Ultra have the shadows of Series X** (`consoles.ts`, `graphics-presets.ts`). A player saw shadows boil and flicker under cars with PS5 Pro, and none of it with Series X in the same build. PS5 Pro differed in two
+  ways that touch shadows: DLSS or FSR in place of the console's PSSR, which keep the grain of soft shadows as detail, and the Pro's ray-traced sun and lamp shadows, with the low shadow maps that go with them. Which of the two it
+  was is not known, so PS5 Pro has neither now: the game's own upscaler, and the default shadows. Its better bounced light and finer ray-tracing structures stay. PC Ultra keeps DLSS or FSR and loses the ray-traced shadows.
+  Profiles made before get this as the launcher starts. Custom has the ray-traced shadows for who wants them.
+- **The boot screen tells how far it is** (`pipeline/make.rs`). The game creates its shaders in bursts. With the first burst made before the next was known the bar went to 100% and never came back, while thousands were still to do. Now it
+  goes back when much more turns up, is full only when nothing is left, and says how many are. It says that the first starts, not only the first, can take long.
+- **The last few shaders no longer hold the boot screen up** (`LastFew`). One that never ends, or a few new ones now and then, did for ever. After 45 seconds with 64 or fewer left the game goes on.
+- **A stick that is let go is let go** (`gameinput.rs`, `sdl.rs`). The threads that read the pads run ahead of those that build shaders and draw, and when the one that reads Xbox pads has been stuck for 0.4 seconds nothing counts as
+  held. This follows a report of a car that kept turning during stalls. It was not reproduced here.
 
 ## New in 4.87
 

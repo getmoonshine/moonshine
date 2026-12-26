@@ -37,8 +37,9 @@ export function tuning(id: string, nvidia: boolean): Tuning {
   if (id === 'series-s') return { upscaler, mode: 'quality', output: '1920x1080' }
   // As the console: the game's own upscaler (TAAU) draws two thirds of the output's width and height on every console, so
   // 1440p inside is 4K out, which the screen then shows at its own size. (At 1440p out it would draw 960p.)
-  // PS5 Pro has the same pixels inside and its own upscaler (PSSR) to 4K: DLSS or FSR here.
-  return { upscaler: id === 'ps5-pro' ? upscaler : 'off', mode: 'quality', output: '3840x2160' }
+  // PS5 Pro has the same pixels inside and its own upscaler (PSSR) to 4K. That was DLSS or FSR here, which keep the grain
+  // of soft shadows as detail: they boiled under cars. The game's own blurs it, as on the other two.
+  return { upscaler: 'off', mode: 'quality', output: '3840x2160' }
 }
 
 /** The one to start with, by how much memory the card has. */
@@ -155,7 +156,7 @@ export function describeConsole(id: string): string {
     return t(pc.gb === 16 ? '{0}, 16 GB and up' : '{0}, {1} GB cards', Number(lines) > 2000 ? '4K' : lines + 'p', pc.gb)
   }
   if (id === 'series-s') return '1080p'
-  if (id === 'ps5-pro') return t('Sharper 4K, richer lighting')
+  if (id === 'ps5-pro') return t('1440p to 4K, richer lighting')
   return t('{0} to 4K', consoles.find(c => c.id === id)?.inside ?? '')
 }
 

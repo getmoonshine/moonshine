@@ -74,6 +74,17 @@ test('PS5 is the picture of Series X, and Pro adds to it', () => {
   assert.equal(app.consoleEdit('ps5-pro', {}, true).settings.bvh_quality, 'ultra')
 })
 
+test('the shadows of PS5 Pro and PC Ultra are those of Series X, also in a profile made before', () => {
+  const source = readFileSync(new URL('../src/graphics-presets.ts', import.meta.url), 'utf8')
+  const pro = source.match(/export const proSettings: Values = \{([\s\S]*?)\n\}/)[1]
+  assert.match(pro, /global_illumination_quality: 'high'/)
+  assert.doesNotMatch(pro, /shadow/)
+  const app = fixture()
+  const old = { rt_directional_shadows: 'high', directional_shadow_quality: 'low', upscaler: 'dlss' }
+  const { settings } = app.consoleEdit('ps5-pro', old, true)
+  assert.deepEqual([settings.rt_directional_shadows, settings.directional_shadow_quality, settings.upscaler], ['default', 'default', 'off'])
+})
+
 test('the pixels inside stay the same on every PC, and only the way to the screen changes', () => {
   const app = fixture()
   const inside = { performance: 0.5, quality: 2 / 3, native: 1 }
@@ -81,7 +92,7 @@ test('the pixels inside stay the same on every PC, and only the way to the scree
     for (const [id, lines] of [['series-s', 720], ['series-x', 1440], ['ps5', 1440], ['ps5-pro', 1440]]) {
       const tuned = app.tuning(id, nvidia, { displayHeight, vramBytes: gb * 2 ** 30 })
       assert.equal(Math.round(Number(tuned.output.split('x')[1]) * inside[tuned.mode]), lines, id + displayHeight)
-      assert.equal(tuned.upscaler, id === 'series-x' || id === 'ps5' ? 'off' : nvidia ? 'dlss' : 'fsr')
+      assert.equal(tuned.upscaler, id !== 'series-s' ? 'off' : nvidia ? 'dlss' : 'fsr')
     }
   }
   assert.deepEqual([8, 12, 16].map(gb => app.suggestedConsole({ vramBytes: gb * 2 ** 30 })), ['series-s', 'series-x', 'ps5-pro'])
@@ -110,7 +121,7 @@ test('every console draws as far as the console does', () => {
 test('the cards say what each console draws and puts out', () => {
   const app = fixture()
   assert.deepEqual(['series-s', 'series-x', 'ps5', 'ps5-pro'].map(app.describeConsole),
-    ['1080p', '1440p to 4K', '1440p to 4K', 'Sharper 4K, richer lighting'])
+    ['1080p', '1440p to 4K', '1440p to 4K', '1440p to 4K, richer lighting'])
 })
 
 test('PC presets fit the card and the screen they are for, and leave taste to the player', async () => {

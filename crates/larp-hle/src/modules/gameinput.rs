@@ -2894,6 +2894,16 @@ unsafe impl Sync for Hub {}
 
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
+/// Moonshine: the calling thread, one that reads pads and is done in microseconds, runs before the threads that make
+/// shaders or draw. At their level it waited its turn while they had every core, and a stick let go stayed where it was.
+fn ahead_of_the_rest() {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
+    // SAFETY: the pseudo-handle names the calling thread.
+    if unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) } == 0 {
+        tracing::warn!(error = %std::io::Error::last_os_error(), "gameinput: a thread that reads pads kept its priority");
+    }
+}
+
 /// Microseconds, the clock of every timestamp we hand out.
 fn now() -> u64 {
     START.elapsed().as_micros() as u64
@@ -2943,6 +2953,7 @@ impl Hub {
         std::thread::spawn(move || {
             larp_tracy::thread_name("gameinput: poll");
             super::placement::title_thread();
+            ahead_of_the_rest();
             loop {
                 std::thread::sleep(POLL);
                 hub.poll(&mut auto, &mut reports);

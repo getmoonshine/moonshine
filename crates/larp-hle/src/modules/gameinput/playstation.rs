@@ -2554,7 +2554,10 @@ mod host {
             }
             if let Err(error) = std::thread::Builder::new()
                 .name("PlayStation pad reader".into())
-                .spawn(move || read(raw as HANDLE, id, Connection { took_over, ..link }, reports))
+                .spawn(move || {
+                    super::super::ahead_of_the_rest();
+                    read(raw as HANDLE, id, Connection { took_over, ..link }, reports)
+                })
             {
                 on_pad_disconnected(id);
                 // SAFETY: just opened, and no reader has it.
